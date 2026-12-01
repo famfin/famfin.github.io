@@ -1,0 +1,182 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import App from "./App";
+import { db, seedDatabase, type Transaction } from "./db";
+import { monthKeyLocal } from "./dateUtils";
+import { shiftMonth, monthLabel, monthLabelShort } from "./budgetRules";
+
+const THIS = monthKeyLocal(new Date());
+const PREV = shiftMonth(THIS, -1);
+const PREV2 = shiftMonth(THIS, -2);
+const dateIn = (month: string, day = 15) => { const [y, m] = month.split("-").map(Number); return new Date(y, m - 1, day, 12); };
+const rp = (n: number) => new RegExp(`Rp\\s*${n.toLocaleString("id-ID")}`);
+type User = ReturnType<typeof userEvent.setup>;
+
+const t = (id: string, type: "income" | "expense", month: string, amount: number, categoryId: string): Transaction => ({
+  id, date: dateIn(month), type, amount, accountId: "cash", categoryId, description: id, createdAt: new Date(), updatedAt: new Date()
+});
+
+async function renderApp() {
+  const r = render(<App />);
+  await screen.findByText("Rekening Bank");
+  return r;
+}
+async function openReports(user: User) {
+  await user.click(screen.getByRole("button", { name: "Laporan" }));
+  await screen.findByRole("heading", { level: 2, name: "Laporan" });
+}
+const card = (title: string) => {
+  const found = Array.from(document.querySelectorAll<HTMLElement>(".summary-card")).find(c => c.querySelector(".card-top span")?.textContent === title);
+  if (!found) throw new Error(`Kartu "${title}" tidak ditemukan`);
+  return found;
+};
+const trendRow = (month: string) => screen.getByRole("group", { name: `Tren ${monthLabelShort(month)}` });
+
+beforeEach(async () => { await db.delete(); await db.open(); localStorage.clear(); await seedDatabase(); });
+afterEach(() => { vi.restoreAllMocks(); });
+
+describe("halaman Laporan", () => {
+  it("bulan berjalan: kartu, catatan 'belum final', tanpa perbandingan, tren 6 bulan, rincian kategori", async () => {
+    const user = userEvent.setup();
+    await db.transactions.bulkAdd([
+      t("gaji", "income", THIS, 5_000_000, "inc-0"),
+      t("makan", "expense", THIS, 800_000, "exp-1"),
+      t("ojek", "expense", THIS, 200_000, "exp-2"),
+      t("gaji-lalu", "income", PREV, 4_000_000, "inc-0"),
+      t("makan-lalu", "expense", PREV, 500_000, "exp-1")
+    ]);
+    await renderApp();
+    await openReports(user);
+
+    expect(card("Pemasukan").textContent).toMatch(rp(5_000_000));
+    expect(card("Pengeluaran").textContent).toMatch(rp(1_000_000));
+    expect(card("Pengeluaran").textContent).not.toMatch(/dibanding/); // bulan berjalan belum final: tidak dibandingkan
+    expect(card("Surplus").textContent).toMatch(rp(4_000_000));
+    expect(card("Sisa dari pemasukan").textContent).toMatch(/80%/);
+    expect(screen.getByText("Bulan berjalan: angka belum final.")).toBeTruthy();
+
+    const rows = screen.getAllByRole("group", { name: /^Tren / });
+    expect(rows).toHaveLength(6);
+    expect(rows[0].getAttribute("aria-label")).toBe(`Tren ${monthLabelShort(shiftMonth(THIS, -5))}`);
+    expect(rows[5].getAttribute("aria-label")).toBe(`Tren ${monthLabelShort(THIS)}`);
+    expect(trendRow(THIS).textContent).toMatch(/Masuk Rp\s*5\.000\.000/);
+    expect(trendRow(THIS).textContent).toMatch(/Keluar Rp\s*1\.000\.000/);
+    expect(trendRow(THIS).textContent).toMatch(/Surplus Rp\s*4\.000\.000/);
+    expect(trendRow(PREV).textContent).toMatch(/Keluar Rp\s*500\.000/);
+    expect(trendRow(shiftMonth(THIS, -5)).textContent).toMatch(/Masuk Rp\s*0/);
+
+    expect(screen.getByRole("group", { name: "Pengeluaran Makan" }).textContent).toMatch(/Rp\s*800\.000 · 80%/);
+    expect(screen.getByRole("group", { name: "Pengeluaran Transportasi" }).textContent).toMatch(/Rp\s*200\.000 · 20%/);
+    const order = screen.getAllByRole("group", { name: /^Pengeluaran / }).map(g => g.getAttribute("aria-label"));
+    expect(order).toEqual(["Pengeluaran Makan", "Pengeluaran Transportasi"]);
+  });
+
+  it("bulan lalu: perbandingan pengeluaran 'Naik X%' dibanding bulan sebelumnya, tanpa catatan 'belum final'", async () => {
+    const user = userEvent.setup();
+    await db.transactions.bulkAdd([
+      t("g", "income", PREV, 4_000_000, "inc-0"), t("m", "expense", PREV, 500_000, "exp-1"),
+      t("m2", "expense", PREV2, 400_000, "exp-1")
+    ]);
+    await renderApp();
+    await openReports(user);
+    await user.click(screen.getByRole("button", { name: "Bulan sebelumnya" }));
+    await screen.findByText(monthLabel(PREV));
+    expect(screen.queryByText("Bulan berjalan: angka belum final.")).toBeNull();
+    expect(card("Pengeluaran").textContent).toMatch(new RegExp(`Naik 25% dibanding ${monthLabel(PREV2)}`));
+    expect(card("Surplus").textContent).toMatch(rp(3_500_000));
+    expect(card("Sisa dari pemasukan").textContent).toMatch(/88%/); // 87,5 dibulatkan
+
+    await user.click(screen.getByRole("button", { name: "Kembali ke bulan ini" }));
+    expect(await screen.findByText(monthLabel(THIS))).toBeTruthy();
+  });
+
+  it("pengeluaran turun / sama / tanpa pembanding", async () => {
+    const user = userEvent.setup();
+    await db.transactions.bulkAdd([
+      t("a", "expense", PREV, 300_000, "exp-1"), t("b", "expense", PREV2, 400_000, "exp-1"),   // turun 25%
+      t("c", "expense", shiftMonth(THIS, -3), 300_000, "exp-1")                              // PREV2 vs -3: lihat di bawah
+    ]);
+    await renderApp();
+    await openReports(user);
+    await user.click(screen.getByRole("button", { name: "Bulan sebelumnya" }));
+    expect(card("Pengeluaran").textContent).toMatch(/Turun 25% dibanding/);
+
+    await user.click(screen.getByRole("button", { name: "Bulan sebelumnya" })); // PREV2 (400) vs -3 (300) -> naik 33%
+    expect(card("Pengeluaran").textContent).toMatch(/Naik 33% dibanding/);
+
+    await user.click(screen.getByRole("button", { name: "Bulan sebelumnya" })); // -3 (300) vs -4 (0) -> tidak ada pembanding
+    expect(card("Pengeluaran").textContent).not.toMatch(/dibanding/);
+    expect(card("Pengeluaran").textContent).toMatch(/Uang keluar/);
+  });
+
+  it("defisit: kartu berubah jadi 'Defisit' dan rasio sisa negatif; tanpa pemasukan -> '—'", async () => {
+    const user = userEvent.setup();
+    await db.transactions.bulkAdd([t("g", "income", PREV, 100_000, "inc-0"), t("m", "expense", PREV, 300_000, "exp-1"), t("m2", "expense", PREV2, 50_000, "exp-1")]);
+    await renderApp();
+    await openReports(user);
+    await user.click(screen.getByRole("button", { name: "Bulan sebelumnya" }));
+    expect(card("Defisit").textContent).toMatch(rp(200_000));
+    expect(card("Sisa dari pemasukan").textContent).toMatch(/-200%/);
+    expect(trendRow(PREV).textContent).toMatch(/Defisit Rp\s*200\.000/);
+
+    await user.click(screen.getByRole("button", { name: "Bulan sebelumnya" })); // PREV2: hanya pengeluaran
+    expect(card("Sisa dari pemasukan").textContent).toMatch(/—/);
+    expect(card("Sisa dari pemasukan").textContent).toMatch(/Belum ada pemasukan/);
+  });
+
+  it("transfer dan transaksi di sampah tidak masuk laporan", async () => {
+    const user = userEvent.setup();
+    await db.transactions.bulkAdd([
+      t("ok", "expense", THIS, 10_000, "exp-1"),
+      { ...t("sampah", "expense", THIS, 777_000, "exp-1"), deletedAt: new Date() },
+      { ...t("tf", "expense", THIS, 888_000, "exp-1"), type: "transfer", categoryId: undefined, toAccountId: "bank" }
+    ]);
+    await renderApp();
+    await openReports(user);
+    expect(card("Pengeluaran").textContent).toMatch(rp(10_000));
+    expect(card("Pengeluaran").textContent).not.toMatch(/777|888/);
+    expect(card("Pemasukan").textContent).toMatch(/Rp\s*0/);
+  });
+
+  it("belum ada transaksi: pesan kosong, tanpa kartu", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await openReports(user);
+    expect(await screen.findByText(/Laporan akan terisi setelah kamu mencatat/)).toBeTruthy();
+    expect(document.querySelectorAll(".summary-card")).toHaveLength(0);
+  });
+
+  it("bulan terpilih tanpa pengeluaran: rincian kategori menampilkan pesan kosong, tren tetap tampil", async () => {
+    const user = userEvent.setup();
+    await db.transactions.add(t("lalu", "expense", PREV, 1000, "exp-1"));
+    await renderApp();
+    await openReports(user);
+    expect(await screen.findByText("Belum ada pengeluaran di bulan ini.")).toBeTruthy();
+    expect(screen.getAllByRole("group", { name: /^Tren / })).toHaveLength(6);
+    expect(trendRow(PREV).textContent).toMatch(/Keluar Rp\s*1\.000/);
+  });
+});
+
+describe("Tentang FamFin", () => {
+  it("sidebar bermerek FamFin; halaman Backup memuat tagline, catatan offline, versi, dan tautan lisensi", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    const brand = document.querySelector(".brand")!;
+    expect(brand.textContent).toMatch(/FamFin/);
+    expect(brand.textContent).not.toMatch(/Family Finance/);
+
+    await user.click(screen.getByRole("button", { name: "Backup & Restore" }));
+    const about = (await screen.findByText("Tentang FamFin")).closest(".about") as HTMLElement;
+    expect(about.textContent).toContain("catatan keuangan keluarga yang simpel, privat, dan gratis");
+    expect(about.textContent).toContain("Tanpa daftar akun, tanpa internet, tanpa server.");
+    expect(about.textContent).toMatch(/Pertama kali dibuka butuh internet/); // klarifikasi jujur soal "tanpa internet"
+    expect(about.textContent).toMatch(/Versi \d+\.\d+\.\d+/);
+    const link = within(about).getByRole("link", { name: "Lisensi pihak ketiga" }) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toMatch(/THIRD_PARTY_NOTICES\.txt$/);
+    expect(link.rel).toMatch(/noopener/);
+    const privacy = within(about).getByRole("link", { name: "Kebijakan privasi" }) as HTMLAnchorElement;
+    expect(privacy.getAttribute("href")).toMatch(/privacy\.html$/);
+    expect(privacy.rel).toMatch(/noopener/);
+  });
+});

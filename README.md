@@ -1,0 +1,161 @@
+# FamFin
+
+FamFin — catatan keuangan keluarga yang simpel, privat, dan gratis. Semua data tersimpan di perangkat kamu sendiri. Tanpa daftar akun, tanpa internet, tanpa server.
+
+> Catatan akurasi untuk "tanpa internet" dan "tanpa server": pemuatan **pertama** tetap butuh internet (file aplikasi diambil dari hosting statis), setelah itu aplikasi bisa dipakai offline. Data keuangan tidak pernah dikirim ke server mana pun. Teks "Tentang FamFin" di dalam aplikasi sudah menyertakan klarifikasi ini.
+
+Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di browser pada perangkat pengguna; tidak ada backend atau cloud database.
+
+## Fitur
+- Dashboard saldo, pemasukan, pengeluaran, dan net cash flow bulan berjalan
+- Multi-rekening: tambah, edit (nama, jenis, saldo awal), arsipkan, dan aktifkan kembali lewat form
+- Pencatatan pemasukan, pengeluaran, dan transfer
+- Anggaran bulanan per kategori pengeluaran, dibanding realisasi (lihat bagian Anggaran)
+- Laporan: ringkasan bulan, tren 6 bulan, dan pengeluaran per kategori (lihat bagian Laporan)
+- Tagihan rutin: jadwal pembayaran berulang dengan pengingat jatuh tempo (lihat bagian Tagihan rutin)
+- Tabungan: target tabungan yang terhubung ke satu rekening (lihat bagian Tabungan)
+- Hutang & piutang: catat hutang saya dan piutang saya, cicilan/pembayaran, sisa, dan jatuh tempo (lihat bagian Hutang & piutang)
+- Edit transaksi (jenis, nominal, tanggal, rekening, kategori, keterangan) dengan tombol Urungkan
+- Hapus lunak: transaksi yang dihapus masuk **Sampah** (tidak dihitung ke saldo), bisa diurungkan lewat notifikasi, dipulihkan, atau dihapus permanen
+- Export dan restore backup JSON (divalidasi penuh dengan Zod sebelum menyentuh database)
+- Pengingat backup: banner muncul kalau data belum pernah di-backup atau backup terakhir sudah 7 hari atau lebih
+- Penyimpanan permanen (`navigator.storage.persist()`): diminta sekali setelah transaksi pertama disimpan, status dan tombol manual ada di halaman Backup & Restore
+- Seed rekening dan kategori awal
+- PWA: bisa di-install dan jalan offline setelah kunjungan pertama; font di-bundle lokal (tanpa Google Fonts)
+
+## Anggaran
+- Satu anggaran per **bulan + kategori pengeluaran** (indeks unik di database). Total anggaran = jumlah semua item, tidak disimpan terpisah, jadi tidak mungkin selisih.
+- Realisasi = jumlah transaksi **expense** aktif pada bulan itu (zona waktu lokal). Pemasukan, transfer, dan transaksi di sampah tidak dihitung.
+- Status per kategori: **Aman** di bawah 80%, **Hampir habis** mulai 80% sampai tepat 100%, **Melebihi** di atas 100%.
+- Pengeluaran pada kategori yang belum punya anggaran ditampilkan terpisah ("Di luar anggaran") dengan tombol cepat untuk mengaturnya. Angka ini **tidak** ikut "Terpakai".
+- "Salin dari bulan lalu" hanya menambah kategori yang belum ada di bulan ini dan tidak menimpa batas yang sudah diatur.
+- Anggaran ikut backup. Backup lama (sebelum fitur ini) tetap bisa di-restore dan akan mengosongkan anggaran. Database otomatis di-upgrade ke versi 2 tanpa mengubah data lama.
+- Catatan desain: blueprint memisahkan `budgets` dan `budget_items`. Di sini disatukan jadi satu tabel `budgetItems` karena `totalLimit` terpisah hanya membuka peluang data tidak konsisten.
+
+## Tagihan rutin
+- Tagihan adalah **jadwal, bukan transaksi**. Saldo, anggaran, dan laporan baru berubah setelah kamu menekan **Bayar**, yang membuat transaksi pengeluaran biasa. Tagihan yang belum dibayar tidak dihitung ke mana pun.
+- Bayar = membuat transaksi **dan** memajukan jatuh tempo dalam satu transaksi database (atomik: keduanya berhasil atau keduanya batal, jadi tidak mungkin saldo terpotong tanpa jadwal maju atau sebaliknya). Form bayar memakai ulang form transaksi: nominal sebenarnya boleh beda dari perkiraan, dan nominal perkiraan di jadwal tidak ikut berubah.
+- Jadwal dimajukan dari **jatuh tempo yang dibayar**, bukan dari tanggal bayar, jadi bayar lebih awal atau terlambat tidak menggeser jadwal.
+- Semua jatuh tempo dihitung dari **tanggal awal** (anchor): tagihan tiap tanggal 31 menjadi 28 Feb, 31 Mar, 30 Apr, dan seterusnya (tidak "terjebak" di tanggal 28 setelah Februari). Tahunan 29 Feb menjadi 28 Feb di tahun biasa dan kembali 29 Feb di tahun kabisat.
+- Pengingat: lencana angka di menu Tagihan dan panel "Tagihan mendatang" di Dashboard (terlambat, hari ini, atau dalam 7 hari).
+- **Lewati** memajukan jadwal tanpa transaksi. **Jeda** menyembunyikan tagihan dari pengingat; saat diaktifkan kembali, jatuh tempo yang sudah lampau digulirkan ke kemunculan berikutnya mulai hari ini (tidak kembali sebagai tumpukan "terlambat").
+- Bayar, Lewati, dan Hapus bisa di-Urungkan. Urungkan bayar hanya jalan kalau transaksi dan jadwal belum berubah sejak itu.
+- Bila terlambat lebih dari satu periode, Bayar/Lewati memproses **satu jatuh tempo per klik**.
+- Anggaran ikut backup (backup lama tetap valid). Database otomatis di-upgrade ke versi 3.
+- Batasan yang disengaja: transaksi hasil Bayar tidak diberi tanda khusus, dan menghapus atau mengedit transaksi itu tidak memundurkan jadwal (gunakan Urungkan segera setelah bayar).
+
+## Tabungan
+- Setiap target **terhubung ke satu rekening, dan progresnya = saldo rekening itu**. Tidak ada angka "terkumpul" yang diisi manual, jadi uang tidak pernah terhitung dua kali. Satu rekening hanya boleh dipakai satu target **aktif**; untuk beberapa target, buat rekening terpisah (seperti "kantong" di bank digital). Saat membuat target, tersedia pilihan "Buat rekening baru untuk target ini" (rekening dan target dibuat atomik).
+- **Setor** mencatat **transfer** dari rekening sumber ke rekening target (bukan pengeluaran), sehingga total saldo tidak berubah dan laporan arus kas tidak terganggu. Form setor memakai ulang form transaksi dengan tujuan terkunci. Menghapus setoran (ke Sampah) menurunkan progres.
+- Perkiraan "Perlu sekitar Rp X per bulan" memakai sisa target dibagi bulan kalender sampai tanggal target (minimal 1 bulan, dibulatkan ke atas). Ini perhitungan sederhana, bukan prediksi.
+- Rekening yang dipakai target aktif tidak bisa diarsipkan. **Tandai selesai** membebaskan rekening untuk target lain; **Buka kembali** ditolak kalau rekeningnya sudah dipakai target aktif lain. Hapus target tidak menghapus rekening maupun transaksinya, dan bisa di-Urungkan.
+- Target ikut backup (backup lama tetap valid). Database otomatis di-upgrade ke versi 4.
+- Batasan: penarikan dari tabungan dicatat sebagai transfer biasa dari halaman Transaksi (belum ada tombol Tarik khusus).
+
+## Keamanan: PIN dan backup terenkripsi
+**PIN kunci aplikasi** (Backup & restore > Kunci aplikasi)
+- 6 angka, opsional. Disimpan sebagai hash PBKDF2-SHA256 (210.000 iterasi) + salt acak di localStorage, bukan teks asli. Memasukkan 6 digit langsung memverifikasi.
+- Saat terkunci, isi aplikasi tidak dirender sama sekali. Terkunci lagi kalau tab/aplikasi tersembunyi 15 detik atau lebih.
+- 5 kali salah berturut-turut memicu jeda 30 detik, lalu menggandakan tiap salah berikutnya (maks 15 menit). Jeda juga berlaku di Ubah/Matikan PIN, yang mewajibkan PIN lama.
+- **Batasan jujur:** ini penghalang tampilan untuk orang yang meminjam HP, bukan enkripsi. Data di IndexedDB tetap polos; orang teknis yang menguasai browser ini (devtools, menghapus localStorage) bisa menembusnya. Jeda percobaan juga tersimpan di localStorage.
+- Lupa PIN tidak bisa direset. Jalannya: hapus data situs di pengaturan browser lalu restore dari backup. Jadi backup rutin wajib.
+
+**Backup terenkripsi** (opsional per export)
+- Isi "Password backup" saat Download backup (minimal 8 karakter, ulangi untuk konfirmasi); kosongkan untuk backup biasa. Pakai password terpisah dari PIN: PIN 6 angka hanya 1 juta kemungkinan dan file backup bisa ditebak tanpa batas percobaan, jadi PIN tidak layak jadi kunci enkripsi.
+- PBKDF2-SHA256 (600.000 iterasi) + AES-256-GCM lewat Web Crypto bawaan browser, tanpa library tambahan. Salt dan IV acak tiap export. Header terikat ke ciphertext (AAD), jadi file yang diutak-atik gagal didekripsi.
+- Restore mendeteksi file terenkripsi dan meminta password. Password salah atau file rusak tidak menyentuh data yang ada (validasi penuh sebelum database disentuh). Backup lama yang polos tetap bisa di-restore.
+- Password tidak disimpan di mana pun. Lupa password = file tidak bisa dibuka, tidak ada pemulihan.
+- Tombol "Backup sekarang" di banner tidak diam-diam membuat file polos kalau backup terakhir dienkripsi: ia mengarahkan ke halaman Backup untuk mengisi password.
+
+## Hutang & piutang
+- **Buku terpisah dari saldo.** Mencatat hutang atau pembayarannya **tidak** membuat transaksi dan tidak mengubah saldo rekening, anggaran, atau laporan. Kalau uangnya memang keluar/masuk lewat rekening, catat juga di halaman Transaksi. Ini disengaja: tidak ada angka yang bisa terhitung dua kali, dan pokok pinjaman tidak mengotori laporan pemasukan/pengeluaran.
+- Dua jenis: **Hutang saya** (saya berhutang ke orang lain) dan **Piutang saya** (orang lain berhutang ke saya). Jenis tidak bisa diganti setelah dibuat.
+- **Sisa dan status Lunas tidak disimpan**, selalu dihitung: sisa = nominal - total pembayaran. Total pembayaran tidak pernah boleh melebihi nominal (dicek ulang di dalam transaksi database), dan nominal tidak bisa diubah ke bawah total yang sudah dibayar.
+- Pembayaran tidak boleh bertanggal sebelum tanggal mulai. Pembayaran bisa dihapus dan di-Urungkan; Urungkan ditolak kalau sisanya sudah tidak cukup.
+- Jatuh tempo opsional. Yang belum lunas diberi status Terlambat / Segera (hari ini sampai 7 hari) / Berjalan, dihitung di kartu **Perlu perhatian** dan lencana di menu Hutang.
+- Menghapus catatan ikut menghapus riwayat pembayarannya, atomik, dan bisa di-Urungkan.
+- Ikut backup (backup lama tetap valid dan mengosongkan hutang). Database otomatis di-upgrade ke versi 5.
+- Belum ada: bunga/denda, cicilan terjadwal otomatis, tautan ke rekening/transaksi, dan hutang/piutang di Dashboard.
+
+## Laporan
+- Kartu bulanan: Pemasukan, Pengeluaran, Surplus/Defisit, dan "Sisa dari pemasukan" (selisih dibagi pemasukan; bisa negatif; "—" kalau tidak ada pemasukan).
+- Tren 6 bulan berakhir di bulan yang dipilih (bulan kosong tampil nol), dan pengeluaran per kategori beserta porsinya. Grafik berupa bar CSS tanpa library chart; angkanya selalu ditulis juga sebagai teks.
+- Hanya transaksi income/expense aktif yang dihitung. Transfer dan isi Sampah tidak masuk. Bulan memakai zona waktu lokal.
+- Perbandingan "Naik/Turun X% dibanding bulan lalu" hanya muncul untuk bulan yang sudah lewat, karena bulan berjalan belum selesai dan akan selalu tampak lebih kecil.
+
+## Edit transaksi
+- Transaksi di rekening yang sedang diarsipkan tidak bisa diedit (aktifkan rekeningnya dulu).
+- Mengubah jenis (misalnya expense jadi transfer) membuang field lama yang tidak relevan, jadi tidak ada `categoryId` sisa di transfer.
+- "Urungkan" setelah edit hanya jalan kalau transaksi belum diubah atau dihapus lagi sejak itu.
+
+## PWA dan deployment
+- Service worker hanya aktif di **build produksi** (`npm run build`), bukan di `npm run dev`. Coba lewat `npm run preview`.
+- Service worker butuh **HTTPS** (kecuali `localhost`). Hosting statis seperti Vercel, Netlify, Cloudflare Pages, atau GitHub Pages sudah cukup.
+- Manifest memakai `start_url` dan `scope` `/`. Kalau di-hosting di subfolder (misalnya GitHub Pages `user.github.io/repo/`), set `base` di `vite.config.ts` dan ubah `start_url`/`scope` di manifest.
+- Mode update `prompt`: versi baru tidak dipasang otomatis supaya form yang sedang diisi tidak hilang. Tombol "Versi baru tersedia · Muat ulang" muncul di sidebar.
+- Setelah deploy baru, pengguna yang sudah meng-install perlu membuka app dua kali (atau menekan "Muat ulang") untuk pindah ke versi baru.
+
+## Aturan rekening
+- Rekening hanya bisa diarsipkan kalau saldonya **nol** dan masih ada rekening aktif lain. Ini menjaga "Total saldo" (hanya rekening aktif) tetap benar.
+- Rekening arsip tidak muncul di pilihan form transaksi, tapi riwayatnya tetap tampil.
+- Transaksi di sampah tidak bisa dipulihkan ke rekening yang sedang diarsipkan. Aktifkan rekeningnya dulu.
+
+## Menjalankan aplikasi
+Butuh Node.js 20 atau lebih baru.
+
+```bash
+npm install
+npm run dev
+```
+
+Buka URL lokal yang ditampilkan Vite.
+
+## Build produksi
+```bash
+npm run build
+npm run preview
+```
+
+Folder hasil build ada di `dist/`. Folder ini dapat di-deploy ke static hosting.
+
+## Test
+```bash
+npm test          # sekali jalan
+npm run test:watch
+```
+Vitest + jsdom + fake-indexeddb. Mencakup logika saldo, aturan rekening, pengingat backup, validasi backup, migrasi database v1 sampai v5, anggaran, laporan, tagihan rutin, tabungan, branding/kesiapan publish (termasuk gerbang `check:publish`), aturan CSS khusus HP, dan alur UI (form rekening, arsip, edit, hapus/urungkan/sampah, banner backup, persist, PWA, anggaran, laporan, tagihan, tabungan, hutang, sinkronisasi antar-tab).
+
+## Checklist sebelum publish
+Jalankan `npm run check:publish` sebelum merilis. Skrip ini **gagal** selama ada yang belum siap (penanda `ISI-DULU` di kebijakan privasi, lisensi basi, ikon salah ukuran, isi `dist/` tidak lengkap) dan hanya memberi catatan untuk hal yang tidak bisa dicek otomatis.
+
+**Sudah ada di proyek ini**
+- Ikon asli FamFin (`public/icon.svg`): rumah + koin, digambar dari bentuk geometris dasar. Tidak memakai aset, font, atau path dari pihak lain. Semua PNG di `public/icons/` dirender dari SVG itu.
+- Font DM Sans dan Plus Jakarta Sans (lisensi SIL OFL 1.1) di-bundle lokal lewat `@fontsource`. Tidak ada request ke Google Fonts atau server pihak ketiga (dijaga oleh tes).
+- `public/THIRD_PARTY_NOTICES.txt`: pemberitahuan lisensi semua library dan font yang ikut terkirim (MIT, ISC, Apache-2.0, OFL-1.1), dapat dibuka dari halaman Backup & Restore. **Jalankan `npm run notices` setiap kali dependency berubah.** Ada tes yang gagal kalau berkas ini basi.
+- `public/privacy.html`: draf kebijakan privasi yang mengikuti perilaku aplikasi (data lokal, tanpa akun/analitik/pelacak, pengakuan soal log akses hosting, backup tidak terenkripsi secara bawaan, enkripsi opsional). Ditautkan dari panel "Tentang FamFin" dan di-precache agar bisa dibuka offline.
+- `package.json` diberi `"license": "UNLICENSED"` (kode FamFin milik kamu, belum diberi lisensi terbuka). Ganti kalau ingin merilisnya sebagai open source.
+
+**Perlu kamu isi/putuskan sendiri**
+- **Isi penanda `ISI-DULU` di `public/privacy.html`**: nama pengelola, nama penyedia hosting, tanggal berlaku, email kontak. Halaman ini **bukan nasihat hukum**; sesuaikan dengan peraturan yang berlaku bagi kamu dan pengguna kamu. Kalau perilaku aplikasi berubah (analitik, login, sinkronisasi), kebijakan ini wajib ikut diperbarui.
+- **Nama "FamFin":** pencarian singkat menemukan pemakaian lain, termasuk aplikasi catatan keuangan keluarga berbahasa Indonesia bernama "FamFina" (App Store dan Play Store) dan "FamFi" di App Store. Ini bukan izin merek, dan keputusan nama sengaja ditunda. Cek di PDKI (pdki-indonesia.dgip.go.id), pencarian Play Store/App Store, domain, dan akun media sosial sebelum memakainya secara komersial. Kalau diganti, ubah: `src/brand.ts`, `index.html`, `vite.config.ts` (manifest), `package.json`, `public/icon.svg` (judul/aria-label), `public/privacy.html`, README, dan tes `src/brand.test.ts`. **Jangan hapus `"FamFin"` dari `ACCEPTED_APP_IDS` di `src/backupSchema.ts`**, supaya backup lama tetap bisa di-restore.
+- **Klaim di tagline:** "tanpa internet" dan "tanpa server" kurang akurat (pemuatan pertama butuh internet dan hosting statis). Lihat catatan akurasi di atas.
+- **Uji di perangkat sungguhan** (lihat panduan di bawah).
+
+**Hasil audit tampilan HP (statis, dari CSS)** sudah diperbaiki: input 16px di layar kecil (mencegah zoom otomatis iOS), target sentuh minimal ~40px di layar sentuh (tombol Ubah/Jeda/Hapus bersebelahan), sidebar bisa di-scroll, modal memakai `dvh`, dan kartu ringkasan tidak meluap di layar 320px. Aturan ini dijaga tes (`src/mobile.test.ts`), tetapi **layout sebenarnya belum dilihat di browser/perangkat**. Hal yang masih berupa catatan desain, bukan bug: teks meta berukuran 10-12px cukup kecil untuk dibaca di HP, dan tabel Transaksi memakai scroll horizontal (8 kolom) alih-alih tampilan kartu.
+
+**Panduan uji di perangkat**
+1. Tampilan: `npm run dev`, buka `http://<IP-laptop>:5173` dari HP di WiFi yang sama (server dev sudah mendengarkan semua antarmuka; jangan lakukan ini di WiFi publik). Cek tiap halaman dan tiap form, khususnya form di Tagihan, Tabungan, dan Anggaran, saat keyboard layar terbuka.
+2. Install dan offline: PWA butuh HTTPS, jadi deploy dulu ke hosting statis (preview URL Vercel/Netlify/Cloudflare Pages cukup). Buka sekali, pasang ke layar utama, matikan data/WiFi, lalu buka lagi. Pastikan halaman Kebijakan privasi dan Lisensi juga terbuka offline.
+3. Data: catat beberapa transaksi, backup, hapus data situs, restore. Pastikan semua halaman terisi lagi.
+
+## Catatan penting
+- Database berada di IndexedDB browser dan terpisah untuk setiap browser/profil/perangkat.
+- Menghapus data situs/browser dapat menghapus database. Lakukan backup JSON berkala.
+- Backup JSON secara bawaan tidak terenkripsi; isi password saat export untuk mengenkripsinya (lihat Keamanan). Simpan di lokasi yang aman.
+- Restore mengganti data yang ada. Selalu export backup terbaru sebelum restore.
+- `navigator.storage.persist()` hanyalah permintaan: keputusannya ada di browser dan bukan jaminan. Menghapus data situs secara manual tetap menghapus semuanya, jadi backup tetap wajib.
+- Waktu "backup terakhir" dicatat saat unduhan dipicu. Browser tidak bisa memastikan file benar-benar tersimpan di tempat yang aman. Waktu ini disimpan di localStorage perangkat (tidak ikut file backup).
+- Perilaku offline dan install PWA **belum diuji di browser sungguhan** pada rilis ini; yang sudah diverifikasi adalah isi build (manifest, precache, tidak ada request eksternal) dan logika UI. Uji manual: buka versi produksi, matikan jaringan, muat ulang.
+- Enkripsi seluruh database di perangkat (data tetap polos di IndexedDB) belum ada.
+- Data disegarkan saat tab kembali terlihat, jadi membuka FamFin di dua tab/jendela tidak lagi menampilkan data basi. Tetap hindari mengedit hal yang sama di dua tab sekaligus.
+- Belum ada: ekspor CSV/PDF, tombol Tarik khusus untuk tabungan, dan notifikasi push (pengingat tagihan hanya terlihat saat aplikasi dibuka). Anggaran belum punya rollover sisa antar bulan dan belum ada notifikasi saat mendekati batas di luar halaman Anggaran.

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FamFin">
+  <title>FamFin</title>
+  <!-- Ikon asli FamFin: dibuat dari bentuk geometris dasar (rumah + koin). Tidak memakai aset pihak ketiga. -->
+  <rect width="512" height="512" rx="112" fill="#0f766e"/>
+  <g transform="translate(256 262) scale(0.84) translate(-256 -256)">
+    <path d="M256 88 L444 252 Q452 260 444 268 L420 268 V408 Q420 424 404 424 H108 Q92 424 92 408 V268 H68 Q60 260 68 252 Z" fill="#ffffff"/>
+    <circle cx="256" cy="316" r="66" fill="#0f766e"/>
+    <circle cx="256" cy="316" r="46" fill="none" stroke="#ffffff" stroke-width="10"/>
+    <rect x="249" y="292" width="14" height="48" rx="7" fill="#ffffff"/>
+  </g>
+</svg>
