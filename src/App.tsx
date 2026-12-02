@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   LayoutDashboard, ArrowLeftRight, Wallet, Settings, Download, Upload, Plus,
   TrendingUp, TrendingDown, Menu, X, RefreshCw, Pencil, Archive, ArchiveRestore,
-  ShieldCheck, ShieldAlert, AlertTriangle, Trash2, PiggyBank, BarChart3, CalendarClock, Target, HandCoins
+  ShieldCheck, ShieldAlert, AlertTriangle, Trash2, PiggyBank, BarChart3, CalendarClock, Target, HandCoins, Tags
 } from "lucide-react";
 import { db, seedDatabase, formatRupiah, calculateBalances, type Account, type AccountType, type BudgetItem, type Category, type Debt, type DebtPayment, type RecurringRule, type SavingsGoal, type Transaction } from "./db";
 import { exportBackup, importBackup } from "./backup";
@@ -18,6 +18,9 @@ import {
 } from "./storage";
 import { Empty, TransactionRow, TransactionTable } from "./components";
 import { BudgetPage } from "./BudgetPage";
+import { CategoryPage } from "./CategoryPage";
+import { CATEGORY_TYPES, CATEGORY_TYPE_LABEL, MAX_CATEGORY_NAME, parseCategoryInput, sortCategories, selectableCategories, categoryUsage, usageOf, archiveBlocker as categoryArchiveBlocker, deleteBlocker as categoryDeleteBlocker, type CategoryType } from "./categoryRules";
+import { saveCategory, setCategoryActive, deleteCategory, restoreCategory } from "./categoryActions";
 import { ReportPage } from "./ReportPage";
 import { RecurringPage, formatDateKey } from "./RecurringPage";
 import { SavingsPage } from "./SavingsPage";
@@ -33,9 +36,11 @@ import { APP_NAME, SHORT_TAGLINE, TAGLINE, OFFLINE_NOTE } from "./brand";
 import { summarizeBudget, shiftMonth, monthLabel, parseLimit, type BudgetRow } from "./budgetRules";
 import { PWA_OFFLINE_READY, PWA_NEED_REFRESH, type PwaRefreshDetail } from "./pwa-events";
 
-type Page = "dashboard" | "transactions" | "budgets" | "bills" | "savings" | "debts" | "reports" | "accounts" | "backup";
+type Page = "dashboard" | "transactions" | "budgets" | "categories" | "bills" | "savings" | "debts" | "reports" | "accounts" | "backup";
 type Notice = { text: string; action?: { label: string; run: () => void } };
 type BudgetForm = { categoryId: string; limit: string; editing: boolean };
+/** onSaved dipanggil setelah kategori tersimpan, dipakai untuk langsung memilihnya di form yang memanggil (transaksi/anggaran/tagihan). */
+type CategoryForm = { id?: string; name: string; type: CategoryType; lockType: boolean; onSaved?: (id: string) => void };
 type RuleForm = RuleFormValues & { id?: string };
 type GoalForm = GoalFormValues & { id?: string };
 type DebtForm = DebtFormValues & { id?: string };
@@ -91,6 +96,8 @@ function AppContent() {
   });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [txError, setTxError] = useState("");
+  const [categoryForm, setCategoryForm] = useState<CategoryForm | null>(null);
+  const [categoryError, setCategoryError] = useState("");
 
   const flash = (text: string, action?: Notice["action"]) => setNotice({ text, action });
 
@@ -105,7 +112,7 @@ function AppContent() {
       db.debtPayments.toArray()
     ]);
     setAccounts(a);
-    setCategories(c);
+    setCategories(sortCategories(c));
     setTransactions(t);
     setBudgetItems(b);
     setRules(rr);
@@ -177,6 +184,9 @@ function AppContent() {
   const reportTrend = useMemo(() => buildTrend(reportMonth, 6, live), [reportMonth, live]);
   const reportBreakdown = useMemo(() => expenseBreakdown(reportMonth, categories, live), [reportMonth, categories, live]);
   const expenseCategories = useMemo(() => categories.filter(c => c.type === "expense" && c.isActive), [categories]);
+  const formKeepCategoryId = payingRule?.categoryId ?? (editingId ? transactions.find(x => x.id === editingId)?.categoryId : undefined);
+  const ruleKeepCategoryId = ruleForm?.id ? rules.find(r => r.id === ruleForm.id)?.categoryId : undefined;
+  const catUsage = useMemo(() => categoryUsage(transactions, budgetItems, rules), [transactions, budgetItems, rules]);
   const budgetedNow = new Set(budgetItems.filter(i => i.month === budgetMonth).map(i => i.categoryId));
   const addableCategories = expenseCategories.filter(c => !budgetedNow.has(c.id));
   const copyableCount = budgetItems.filter(i => i.month === shiftMonth(budgetMonth, -1) && !budgetedNow.has(i.categoryId)).length;
@@ -218,7 +228,8 @@ function AppContent() {
 
   async function submitTransaction(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = parseTransactionInput(form, accounts, categories);
+    const keepCategoryId = payingRule?.categoryId ?? (editingId ? live.find(x => x.id === editingId)?.categoryId : undefined);
+    const parsed = parseTransactionInput(form, accounts, categories, keepCategoryId);
     if (!parsed.ok) { setTxError(parsed.error); return; }
     const now = new Date();
 
@@ -364,7 +375,7 @@ function AppContent() {
     if (!budgetForm) return;
     const limit = parseLimit(budgetForm.limit);
     if (!limit.ok) { setBudgetError(limit.error); return; }
-    const category = categories.find(c => c.id === budgetForm.categoryId && c.type === "expense");
+    const category = categories.find(c => c.id === budgetForm.categoryId && c.type === "expense" && (c.isActive || budgetForm.editing));
     if (!category) { setBudgetError("Pilih kategori pengeluaran."); return; }
 
     const existing = await db.budgetItems.where("[month+categoryId]").equals([budgetMonth, category.id]).first();
@@ -403,6 +414,61 @@ function AppContent() {
     flash(`${toAdd.length} anggaran disalin dari ${monthLabel(prev)}.`);
   }
 
+  // ---------- Kategori ----------
+
+  function openCategoryForm(f: CategoryForm) {
+    setCategoryError("");
+    setCategoryForm(f);
+  }
+
+  async function submitCategory(e: React.FormEvent) {
+    e.preventDefault();
+    if (!categoryForm) return;
+    // Baca ulang dari database: daftar di state bisa basi kalau app terbuka di tab lain.
+    const parsed = parseCategoryInput(categoryForm, await db.categories.toArray(), categoryForm.id);
+    if (!parsed.ok) { setCategoryError(parsed.error); return; }
+    let id: string;
+    try {
+      id = await saveCategory(parsed.value, categoryForm.id);
+    } catch (err) {
+      setCategoryError(err instanceof Error ? err.message : "Gagal menyimpan kategori.");
+      return;
+    }
+    const { onSaved } = categoryForm;
+    const renamed = !!categoryForm.id;
+    setCategoryForm(null);
+    await refresh();
+    onSaved?.(id);
+    flash(renamed ? "Kategori diperbarui." : `Kategori "${parsed.value.name}" ditambahkan.`);
+  }
+
+  async function archiveCategory(c: Category) {
+    const blocked = categoryArchiveBlocker(c, categories);
+    if (blocked) { flash(blocked); return; }
+    await setCategoryActive(c.id, false);
+    await refresh();
+    flash(`Kategori "${c.name}" diarsipkan. Riwayatnya tetap tersimpan.`, { label: "Urungkan", run: () => unarchiveCategory(c.id) });
+  }
+
+  async function unarchiveCategory(id: string) {
+    await setCategoryActive(id, true);
+    await refresh();
+    flash("Kategori diaktifkan kembali.");
+  }
+
+  async function removeCategory(c: Category) {
+    const blocked = categoryDeleteBlocker(c, categories, usageOf(catUsage, c.id));
+    if (blocked) { flash(blocked); return; }
+    try {
+      const gone = await deleteCategory(c.id);
+      await refresh();
+      flash(`Kategori "${gone.name}" dihapus.`, { label: "Urungkan", run: async () => { await restoreCategory(gone); await refresh(); flash("Kategori dikembalikan."); } });
+    } catch (err) {
+      await refresh();
+      flash(err instanceof Error ? err.message : "Gagal menghapus kategori.");
+    }
+  }
+
   // ---------- Tagihan rutin ----------
 
   function openRuleForm(r?: RecurringRule) {
@@ -417,7 +483,7 @@ function AppContent() {
   async function submitRule(e: React.FormEvent) {
     e.preventDefault();
     if (!ruleForm) return;
-    const parsed = parseRuleInput(ruleForm, accounts, categories);
+    const parsed = parseRuleInput(ruleForm, accounts, categories, ruleForm.id ? rules.find(r => r.id === ruleForm.id)?.categoryId : undefined);
     if (!parsed.ok) { setRuleError(parsed.error); return; }
     const existing = ruleForm.id ? await db.recurringRules.get(ruleForm.id) : undefined;
     if (ruleForm.id && !existing) { setRuleError("Tagihan ini sudah tidak ada."); return; }
@@ -703,6 +769,7 @@ function AppContent() {
     { id: "dashboard" as Page, label: "Dashboard", icon: LayoutDashboard },
     { id: "transactions" as Page, label: "Transaksi", icon: ArrowLeftRight },
     { id: "budgets" as Page, label: "Anggaran", icon: PiggyBank },
+    { id: "categories" as Page, label: "Kategori", icon: Tags },
     { id: "bills" as Page, label: "Tagihan", icon: CalendarClock, badge: upcoming.length, badgeLabel: "tagihan perlu perhatian" },
     { id: "savings" as Page, label: "Tabungan", icon: Target },
     { id: "debts" as Page, label: "Hutang", icon: HandCoins, badge: debtSummary.attention, badgeLabel: "hutang atau piutang perlu perhatian" },
@@ -847,6 +914,18 @@ function AppContent() {
             onRemove={removeBudget}
             onSetUnbudgeted={id => openBudgetForm({ categoryId: id, limit: "", editing: false })}
             onCopyPrevious={copyPreviousBudget}
+          />
+        )}
+
+        {page === "categories" && (
+          <CategoryPage
+            categories={categories}
+            usage={catUsage}
+            onAdd={type => openCategoryForm({ name: "", type, lockType: false })}
+            onRename={c => openCategoryForm({ id: c.id, name: c.name, type: c.type, lockType: true })}
+            onArchive={archiveCategory}
+            onUnarchive={c => unarchiveCategory(c.id)}
+            onDelete={removeCategory}
           />
         )}
 
@@ -1051,12 +1130,15 @@ function AppContent() {
                 </select>
               </label>
             ) : (
+              <>
               <label className="field"><span>Kategori</span>
                 <select required value={form.categoryId} onChange={e => setForm(f => ({ ...f, categoryId: e.target.value }))}>
                   <option value="">Pilih kategori</option>
-                  {categories.filter(c => c.type === form.type).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {selectableCategories(categories, form.type as CategoryType, formKeepCategoryId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>
+                {!payingRule && <button type="button" className="text-button inline-add" onClick={() => openCategoryForm({ name: "", type: form.type as CategoryType, lockType: true, onSaved: id => setForm(f => ({ ...f, categoryId: id })) })}>+ Kategori baru</button>}
+              </>
             )}
             <label className="field"><span>Keterangan</span><input value={form.description} placeholder="Contoh: Belanja mingguan" onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></label>
             <div className="modal-actions">
@@ -1173,9 +1255,10 @@ function AppContent() {
             <label className="field"><span>Nominal perkiraan (Rp)</span><input type="number" min="1" step="1" placeholder="Contoh: 450000" value={ruleForm.amount} onChange={e => setRuleForm(f => f && ({ ...f, amount: e.target.value }))} /></label>
             <label className="field"><span>Kategori</span>
               <select value={ruleForm.categoryId} onChange={e => setRuleForm(f => f && ({ ...f, categoryId: e.target.value }))}>
-                {expenseCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {selectableCategories(categories, "expense", ruleKeepCategoryId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
+              <button type="button" className="text-button inline-add" onClick={() => openCategoryForm({ name: "", type: "expense", lockType: true, onSaved: id => setRuleForm(f => f && ({ ...f, categoryId: id })) })}>+ Kategori baru</button>
             <label className="field"><span>Dibayar dari rekening</span>
               <select value={ruleForm.accountId} onChange={e => setRuleForm(f => f && ({ ...f, accountId: e.target.value }))}>
                 {activeAccounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -1205,13 +1288,38 @@ function AppContent() {
             {budgetError && <div className="form-error" role="alert">{budgetError}</div>}
             <label className="field"><span>Kategori</span>
               <select disabled={budgetForm.editing} value={budgetForm.categoryId} onChange={e => setBudgetForm(f => f && ({ ...f, categoryId: e.target.value }))}>
-                {(budgetForm.editing ? expenseCategories.filter(c => c.id === budgetForm.categoryId) : addableCategories).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {(budgetForm.editing ? categories.filter(c => c.id === budgetForm.categoryId) : addableCategories).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
+              {!budgetForm.editing && <button type="button" className="text-button inline-add" onClick={() => openCategoryForm({ name: "", type: "expense", lockType: true, onSaved: id => setBudgetForm(f => f && ({ ...f, categoryId: id })) })}>+ Kategori baru</button>}
             <label className="field"><span>Batas anggaran (Rp)</span><input autoFocus type="number" min="1" step="1" placeholder="Contoh: 1500000" value={budgetForm.limit} onChange={e => setBudgetForm(f => f && ({ ...f, limit: e.target.value }))} /></label>
             <div className="modal-actions">
               <button type="button" className="secondary-button" onClick={() => setBudgetForm(null)}>Batal</button>
               <button className="primary-button" type="submit">{budgetForm.editing ? "Simpan perubahan" : "Tambah anggaran"}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {categoryForm && (
+        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCategoryForm(null); }}>
+          <form className="modal" onSubmit={submitCategory} aria-label={categoryForm.id ? "Ubah kategori" : "Tambah kategori"}>
+            <div className="modal-header">
+              <div><h2>{categoryForm.id ? "Ubah kategori" : "Tambah kategori"}</h2><p>{categoryForm.id ? "Ganti nama saja; transaksi lama ikut memakai nama baru." : "Kategori baru langsung bisa dipakai untuk transaksi dan anggaran."}</p></div>
+              <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setCategoryForm(null)}><X /></button>
+            </div>
+            {categoryError && <div className="form-error" role="alert">{categoryError}</div>}
+            {categoryForm.lockType
+              ? <p className="muted small-text">Jenis: {CATEGORY_TYPE_LABEL[categoryForm.type]}</p>
+              : <div className="type-switch">
+                  {CATEGORY_TYPES.map(type => (
+                    <button type="button" key={type} className={categoryForm.type === type ? `selected ${type}` : ""} onClick={() => setCategoryForm(f => f && ({ ...f, type }))}>{CATEGORY_TYPE_LABEL[type]}</button>
+                  ))}
+                </div>}
+            <label className="field"><span>Nama kategori</span><input autoFocus maxLength={MAX_CATEGORY_NAME} placeholder="Contoh: Pulsa & Internet" value={categoryForm.name} onChange={e => setCategoryForm(f => f && ({ ...f, name: e.target.value }))} /></label>
+            <div className="modal-actions">
+              <button type="button" className="secondary-button" onClick={() => setCategoryForm(null)}>Batal</button>
+              <button className="primary-button" type="submit">{categoryForm.id ? "Simpan perubahan" : "Tambah kategori"}</button>
             </div>
           </form>
         </div>

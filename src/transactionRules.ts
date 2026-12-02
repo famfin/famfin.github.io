@@ -26,7 +26,7 @@ export type TransactionParseResult = { ok: true; value: ParsedTransaction } | { 
 const fail = (error: string): TransactionParseResult => ({ ok: false, error });
 
 /** Validasi form transaksi (dipakai untuk tambah dan edit). Hanya rekening aktif yang boleh dipakai. */
-export function parseTransactionInput(v: TransactionFormValues, accounts: Account[], categories: Category[]): TransactionParseResult {
+export function parseTransactionInput(v: TransactionFormValues, accounts: Account[], categories: Category[], keepCategoryId?: string): TransactionParseResult {
   const rawAmount = v.amount.trim();
   if (!/^\d+$/.test(rawAmount)) return fail("Nominal harus bilangan bulat rupiah lebih dari 0.");
   const amount = Number(rawAmount);
@@ -51,6 +51,8 @@ export function parseTransactionInput(v: TransactionFormValues, accounts: Accoun
   const category = categories.find(c => c.id === v.categoryId);
   if (!category) return fail("Pilih kategori transaksi.");
   if (category.type !== v.type) return fail("Kategori tidak sesuai dengan jenis transaksi.");
+  // Kategori arsip hanya boleh bertahan di transaksi yang memang sudah memakainya (edit), bukan dipilih baru.
+  if (!category.isActive && category.id !== keepCategoryId) return fail("Kategori ini sudah diarsipkan. Pilih kategori lain.");
   return { ok: true, value: { type: v.type, date, amount, accountId: v.accountId, categoryId: category.id, description } };
 }
 
