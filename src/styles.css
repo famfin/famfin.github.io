@@ -89,3 +89,5 @@
 
 /* Kartu Export backup: isian password selebar kartu, keterangan sebagai blok sendiri (tidak menimpa tombol). */
 .backup-card .field{width:100%;margin:0 0 12px}.backup-card .field span{margin-bottom:6px}.backup-card .field input{width:100%}.backup-card .form-error{margin:0 0 12px}.backup-card p.backup-hint{min-height:0;margin:0 0 18px;font-size:11px;line-height:1.6;color:#83918d}.backup-card>.primary-button{display:inline-flex}
+
+.inline-add{display:block;margin:-4px 0 14px;padding:0;text-align:left}

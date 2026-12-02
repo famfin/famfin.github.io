@@ -76,7 +76,7 @@ export type RuleParseResult = { ok: true; value: ParsedRule } | { ok: false; err
 
 const fail = (error: string): RuleParseResult => ({ ok: false, error });
 
-export function parseRuleInput(v: RuleFormValues, accounts: Account[], categories: Category[]): RuleParseResult {
+export function parseRuleInput(v: RuleFormValues, accounts: Account[], categories: Category[], keepCategoryId?: string): RuleParseResult {
   const name = v.name.trim().replace(/\s+/g, " ");
   if (!name) return fail("Nama tagihan wajib diisi.");
   if (name.length > 40) return fail("Nama tagihan maksimal 40 karakter.");
@@ -87,6 +87,7 @@ export function parseRuleInput(v: RuleFormValues, accounts: Account[], categorie
 
   const category = categories.find(c => c.id === v.categoryId);
   if (!category || category.type !== "expense") return fail("Pilih kategori pengeluaran.");
+  if (!category.isActive && category.id !== keepCategoryId) return fail("Kategori ini sudah diarsipkan. Pilih kategori lain.");
   if (!accounts.some(a => a.id === v.accountId && a.isActive)) return fail("Pilih rekening yang aktif.");
   if (!FREQUENCIES.includes(v.frequency as Frequency)) return fail("Frekuensi tidak valid.");
   if (!isDateKey(v.dueDate)) return fail("Tanggal jatuh tempo tidak valid.");
