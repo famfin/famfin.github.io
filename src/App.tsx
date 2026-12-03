@@ -9,7 +9,8 @@ import { exportBackup, importBackup } from "./backup";
 import { PassphraseRequiredError, WrongPassphraseError, validatePassphrase } from "./backupCrypto";
 import { PinGate } from "./PinGate";
 import { PinSettings } from "./PinSettings";
-import { todayLocal, monthKeyLocal, dateInputValue } from "./dateUtils";
+import { PeriodSettings } from "./PeriodSettings";
+import { todayLocal, monthKeyLocal, dateInputValue, getPeriodStartDay, setPeriodStartDay } from "./dateUtils";
 import { parseTransactionInput, buildTransaction, type TransactionFormValues } from "./transactionRules";
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABEL, parseAccountInput, archiveBlocker, restoreBlocker } from "./accountRules";
 import {
@@ -56,6 +57,7 @@ function AppContent() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]); // termasuk yang di sampah
   const [budgetItems, setBudgetItems] = useState<BudgetItem[]>([]);
+  const [periodStartDay, setPeriodStartDayState] = useState(() => getPeriodStartDay());
   const [budgetMonth, setBudgetMonth] = useState(() => monthKeyLocal(new Date()));
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [goalForm, setGoalForm] = useState<GoalForm | null>(null);
@@ -100,6 +102,16 @@ function AppContent() {
   const [categoryError, setCategoryError] = useState("");
 
   const flash = (text: string, action?: Notice["action"]) => setNotice({ text, action });
+  function changePeriodStartDay(day: number) {
+    if (!setPeriodStartDay(day)) return;
+    setPeriodStartDayState(day);
+    // Kunci periode berubah arti, jadi arahkan tampilan ke periode yang sedang berjalan.
+    const now = monthKeyLocal(new Date());
+    setBudgetMonth(now);
+    setReportMonth(now);
+    flash(day === 1 ? "Periode kembali ke bulan kalender (tanggal 1)." : `Periode keuangan sekarang mulai tanggal ${day} tiap bulan.`);
+  }
+  const periodWord = periodStartDay > 1 ? "periode ini" : "bulan ini";
 
   async function refresh() {
     const [a, c, t, b, rr, sg, dd, dp] = await Promise.all([
@@ -171,7 +183,7 @@ function AppContent() {
   const totalBalance = activeBalances.reduce((s, a) => s + a.balance, 0);
 
   const monthKey = monthKeyLocal(new Date());
-  const budgetSummary = useMemo(() => summarizeBudget(budgetMonth, budgetItems, categories, live), [budgetMonth, budgetItems, categories, live]);
+  const budgetSummary = useMemo(() => summarizeBudget(budgetMonth, budgetItems, categories, live), [budgetMonth, budgetItems, categories, live, periodStartDay]);
   const todayKey = todayLocal();
   const upcoming = useMemo(() => upcomingBills(rules, todayKey), [rules, todayKey]);
   const payingRule = payingRuleId ? rules.find(r => r.id === payingRuleId) : undefined;
@@ -179,10 +191,10 @@ function AppContent() {
   const debtSummary = useMemo(() => debtTotals(debts, debtPayments, todayKey), [debts, debtPayments, todayKey]);
   const payingDebt = payForm ? debts.find(d => d.id === payForm.debtId) : undefined;
   const balanceById = useMemo(() => new Map(balances.map(a => [a.id, a.balance])), [balances]);
-  const reportTotals = useMemo(() => monthTotals(reportMonth, live), [reportMonth, live]);
-  const reportPrevious = useMemo(() => monthTotals(shiftMonth(reportMonth, -1), live), [reportMonth, live]);
-  const reportTrend = useMemo(() => buildTrend(reportMonth, 6, live), [reportMonth, live]);
-  const reportBreakdown = useMemo(() => expenseBreakdown(reportMonth, categories, live), [reportMonth, categories, live]);
+  const reportTotals = useMemo(() => monthTotals(reportMonth, live), [reportMonth, live, periodStartDay]);
+  const reportPrevious = useMemo(() => monthTotals(shiftMonth(reportMonth, -1), live), [reportMonth, live, periodStartDay]);
+  const reportTrend = useMemo(() => buildTrend(reportMonth, 6, live), [reportMonth, live, periodStartDay]);
+  const reportBreakdown = useMemo(() => expenseBreakdown(reportMonth, categories, live), [reportMonth, categories, live, periodStartDay]);
   const expenseCategories = useMemo(() => categories.filter(c => c.type === "expense" && c.isActive), [categories]);
   const formKeepCategoryId = payingRule?.categoryId ?? (editingId ? transactions.find(x => x.id === editingId)?.categoryId : undefined);
   const ruleKeepCategoryId = ruleForm?.id ? rules.find(r => r.id === ruleForm.id)?.categoryId : undefined;
@@ -836,9 +848,9 @@ function AppContent() {
             </div>
             <div className="summary-grid">
               <div className="summary-card balance-card"><div className="card-top"><span>Total saldo</span><Wallet size={19} /></div><strong>{money(totalBalance)}</strong><small>Gabungan rekening aktif</small></div>
-              <div className="summary-card"><div className="card-top"><span>Pemasukan bulan ini</span><span className="metric-icon income"><TrendingUp size={18} /></span></div><strong>{money(income)}</strong><small className="positive">Uang masuk</small></div>
-              <div className="summary-card"><div className="card-top"><span>Pengeluaran bulan ini</span><span className="metric-icon expense"><TrendingDown size={18} /></span></div><strong>{money(expense)}</strong><small className="negative">Uang keluar</small></div>
-              <div className="summary-card"><div className="card-top"><span>Selisih bulan ini</span><span className="metric-icon neutral"><ArrowLeftRight size={18} /></span></div><strong>{money(income - expense)}</strong><small>Net cash flow</small></div>
+              <div className="summary-card"><div className="card-top"><span>Pemasukan {periodWord}</span><span className="metric-icon income"><TrendingUp size={18} /></span></div><strong>{money(income)}</strong><small className="positive">Uang masuk</small></div>
+              <div className="summary-card"><div className="card-top"><span>Pengeluaran {periodWord}</span><span className="metric-icon expense"><TrendingDown size={18} /></span></div><strong>{money(expense)}</strong><small className="negative">Uang keluar</small></div>
+              <div className="summary-card"><div className="card-top"><span>Selisih {periodWord}</span><span className="metric-icon neutral"><ArrowLeftRight size={18} /></span></div><strong>{money(income - expense)}</strong><small>Net cash flow</small></div>
             </div>
             {upcoming.length > 0 && (
               <div className="panel upcoming">
@@ -1074,6 +1086,8 @@ function AppContent() {
                 {persist === "not-granted" && <button className="secondary-button small" onClick={enablePersistence}>Aktifkan</button>}
               </div>
             </div>
+
+            <PeriodSettings startDay={periodStartDay} currentKey={monthKey} onChange={changePeriodStartDay} />
 
             <PinSettings flash={flash} />
 

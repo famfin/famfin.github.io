@@ -91,3 +91,47 @@
 .backup-card .field{width:100%;margin:0 0 12px}.backup-card .field span{margin-bottom:6px}.backup-card .field input{width:100%}.backup-card .form-error{margin:0 0 12px}.backup-card p.backup-hint{min-height:0;margin:0 0 18px;font-size:11px;line-height:1.6;color:#83918d}.backup-card>.primary-button{display:inline-flex}
 
 .inline-add{display:block;margin:-4px 0 14px;padding:0;text-align:left}
+
+/* ===== Tombol: rapi di desktop & mobile ===== */
+.primary-button,.secondary-button{white-space:nowrap;line-height:1.25}
+.primary-button svg,.secondary-button svg,.update-button svg,.text-button svg{flex:none}
+.primary-button:focus-visible,.secondary-button:focus-visible,.icon-button:focus-visible,.text-button:focus-visible,.type-switch button:focus-visible{outline:2px solid #0f766e;outline-offset:2px}
+.primary-button:active,.secondary-button:active{transform:translateY(1px)}
+.secondary-button:hover{background:#f6faf8}
+.primary-button:disabled{opacity:.55;cursor:not-allowed}
+.heading-actions>*{flex:none}
+.month-switch .icon-button{flex:none}
+
+/* Tabel transaksi di HP: jadi kartu, nominal & tombol edit/hapus selalu kelihatan tanpa geser samping. */
+@media(max-width:720px){
+  .section-heading{flex-direction:column;align-items:stretch;gap:12px}
+  .section-heading>.primary-button,.section-heading>.secondary-button{width:100%}
+  .heading-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));justify-content:stretch}
+  .heading-actions>button,.heading-actions>label{width:100%}
+  .primary-button,.secondary-button{min-height:44px}
+  .modal-actions{flex-direction:column-reverse}
+  .modal-actions>button{width:100%}
+  .update-button{min-height:44px}
+
+  .table-panel .table-wrap{overflow:visible}
+  .table-panel table,.table-panel tbody{display:block;white-space:normal}
+  .table-panel thead{display:none}
+  .table-panel tr{display:grid;grid-template-columns:auto auto 1fr auto;grid-template-areas:"desc desc desc amt" "date cat acc acc" "pill pill pill act";align-items:center;column-gap:0;row-gap:3px;padding:12px 14px;border-top:1px solid #eff3f1}
+  .table-panel tr:first-child{border-top:0}
+  .table-panel td{display:block;border:0;padding:0;min-width:0;text-align:left;font-size:11px}
+  .table-panel td.c-desc{grid-area:desc;overflow-wrap:anywhere}
+  .table-panel td.c-desc strong{font-size:13px}
+  .table-panel td.c-amt{grid-area:amt;text-align:right;font-weight:700;font-size:13px;white-space:nowrap;padding-left:10px}
+  .table-panel td.c-date{grid-area:date}
+  .table-panel td.c-cat{grid-area:cat}
+  .table-panel td.c-acc{grid-area:acc;overflow-wrap:anywhere}
+  .table-panel td.c-cat::before,.table-panel td.c-acc::before{content:"·";margin:0 6px;color:#b4c0bc}
+  .table-panel td.c-type{grid-area:pill;margin-top:4px}
+  .table-panel td.c-act{grid-area:act;text-align:right;display:flex;justify-content:flex-end;gap:2px}
+  .table-panel td.c-act .icon-button{min-width:38px;min-height:38px;margin:-6px 0}
+  .table-panel td.c-type{margin-top:0}
+  .table-panel td.c-del{grid-column:1/-1;color:#98a5a1;font-size:10px}
+}
+
+.period-field{margin:16px 0 0;max-width:280px}
+@media(max-width:720px){.period-field{max-width:none}}
