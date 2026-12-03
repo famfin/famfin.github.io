@@ -1,5 +1,5 @@
 import type { BudgetItem, Category, Transaction } from "./db";
-import { monthKeyLocal } from "./dateUtils";
+import { monthKeyLocal, getPeriodStartDay, periodRange } from "./dateUtils";
 
 export type BudgetStatus = "ok" | "warn" | "over";
 
@@ -97,14 +97,26 @@ export function shiftMonth(month: string, delta: number): string {
   return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
 }
 
+const dayMonth = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short" });
+const dayMonthYear = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" });
+
+/** Bulan kalender biasa: "Desember 2026". Periode custom: "25 Nov – 24 Des 2026". */
 export function monthLabel(month: string): string {
   const [y, m] = month.split("-").map(Number);
-  return new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
+  const sd = getPeriodStartDay();
+  if (sd <= 1) return new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
+  const { start, end } = periodRange(month, sd);
+  return start.getFullYear() === end.getFullYear()
+    ? `${dayMonth.format(start)} – ${dayMonthYear.format(end)}`
+    : `${dayMonthYear.format(start)} – ${dayMonthYear.format(end)}`;
 }
 
 export function monthLabelShort(month: string): string {
   const [y, m] = month.split("-").map(Number);
-  return new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric" }).format(new Date(y, m - 1, 1));
+  const sd = getPeriodStartDay();
+  if (sd <= 1) return new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric" }).format(new Date(y, m - 1, 1));
+  const { start, end } = periodRange(month, sd);
+  return `${dayMonth.format(start)} – ${dayMonth.format(end)}`;
 }
 
 export type LimitResult = { ok: true; value: number } | { ok: false; error: string };

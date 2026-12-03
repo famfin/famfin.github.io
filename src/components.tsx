@@ -62,16 +62,16 @@ export function TransactionTable({ txs, accounts, categories, mode, emptyText, o
           <tbody>
             {txs.map(t => (
               <tr key={t.id} className={mode === "trash" ? "deleted-row" : ""}>
-                <td>{dateMedium.format(t.date)}</td>
-                <td><strong>{t.description}</strong></td>
-                <td>{categories.find(c => c.id === t.categoryId)?.name || "—"}</td>
-                <td>{accountName(t.accountId)}{t.type === "transfer" ? ` → ${accountName(t.toAccountId)}` : ""}</td>
-                <td><span className={`type-pill ${t.type}`}>{t.type === "income" ? "Masuk" : t.type === "expense" ? "Keluar" : "Transfer"}</span></td>
-                <td className={`align-right amount ${t.type}`}>
+                <td className="c-date">{dateMedium.format(t.date)}</td>
+                <td className="c-desc"><strong>{t.description}</strong></td>
+                <td className="c-cat">{categories.find(c => c.id === t.categoryId)?.name || "—"}</td>
+                <td className="c-acc">{accountName(t.accountId)}{t.type === "transfer" ? ` → ${accountName(t.toAccountId)}` : ""}</td>
+                <td className="c-type"><span className={`type-pill ${t.type}`}>{t.type === "income" ? "Masuk" : t.type === "expense" ? "Keluar" : "Transfer"}</span></td>
+                <td className={`align-right c-amt amount ${t.type}`}>
                   {t.type === "expense" ? "-" : t.type === "income" ? "+" : ""}{formatRupiah(t.amount)}
                 </td>
-                {mode === "trash" && <td>{t.deletedAt ? dateMedium.format(t.deletedAt) : "—"}</td>}
-                <td className="align-right">
+                {mode === "trash" && <td className="c-del">Dihapus: {t.deletedAt ? dateMedium.format(t.deletedAt) : "—"}</td>}
+                <td className="align-right c-act">
                   {mode === "live" ? (
                     <>
                       <button className="icon-button" title="Edit transaksi" aria-label={`Edit transaksi: ${t.description}`} onClick={() => onEdit?.(t.id)}>

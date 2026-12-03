@@ -23,6 +23,11 @@ Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di br
 - Seed rekening dan kategori awal
 - PWA: bisa di-install dan jalan offline setelah kunjungan pertama; font di-bundle lokal (tanpa Google Fonts)
 
+## Periode keuangan (tanggal gajian)
+Backup & Restore > Periode keuangan. Pilih tanggal mulai 1-28; default 1 = bulan kalender biasa. Dengan tanggal 25, periode berjalan 25 Nov – 24 Des dan diberi nama sesuai bulan tempat ia **berakhir** (periode Desember). Dashboard, Anggaran, dan Laporan (ringkasan, tren, per kategori) semuanya ikut. Transaksi, saldo rekening, tagihan rutin, dan hutang tidak terpengaruh.
+- Pengaturan disimpan di localStorage perangkat (kunci `famfin_period_start_day`), **tidak ikut file backup**. Setelah restore di perangkat lain, atur ulang tanggalnya.
+- Anggaran yang dibuat sebelum tanggal diganti tetap tersimpan dengan kunci bulan yang sama, jadi sekarang berlaku untuk periode yang berakhir di bulan itu.
+
 ## Anggaran
 - Satu anggaran per **bulan + kategori pengeluaran** (indeks unik di database). Total anggaran = jumlah semua item, tidak disimpan terpisah, jadi tidak mungkin selisih.
 - Realisasi = jumlah transaksi **expense** aktif pada bulan itu (zona waktu lokal). Pemasukan, transfer, dan transaksi di sampah tidak dihitung.
