@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Download } from "lucide-react";
+import { ChevronDown, Download, Pencil } from "lucide-react";
 import { formatRupiah, type Account, type Transaction } from "./db";
 import { monthLabel, monthLabelShort, shiftMonth } from "./budgetRules";
 import { getPeriodStartDay, monthKeyLocal } from "./dateUtils";
@@ -23,6 +23,8 @@ interface Props {
   onShiftMonth: (delta: number) => void;
   onGoCurrent: () => void;
   onExportCsv: () => void;
+  /** Buka form edit transaksi (sama dengan di halaman Transaksi), misalnya untuk membetulkan kategori. */
+  onEditTransaction: (id: string) => void;
 }
 
 function deltaText(sl: CategoryChange): { text: string; tone: "up" | "down" | "same" | "new" } {
@@ -134,7 +136,7 @@ export function ReportPage(p: Props) {
               <div className="panel-heading"><div><h3>Pengeluaran per kategori</h3><p>{monthLabel(p.month)} · total {money(cmp.total)}</p></div></div>
               {showDeltas && cmp.slices.length > 0 && (
                 <p className="muted small-text cat-basis">
-                  Dibanding {monthLabel(prevMonth)}{cmp.sameDays !== null ? `, ${cmp.sameDays} hari pertama saja (periode ini belum selesai)` : ""}. Ketuk kategori untuk lihat transaksinya.
+                  Dibanding {monthLabel(prevMonth)}{cmp.sameDays !== null ? `, ${cmp.sameDays} hari pertama saja (periode ini belum selesai)` : ""}. Ketuk kategori untuk lihat transaksinya, ketuk transaksi untuk mengedit.
                 </p>
               )}
               {cmp.slices.length === 0 ? <Empty text={`Belum ada pengeluaran di ${unit} ini.`} /> : cmp.slices.map(sl => {
@@ -157,9 +159,12 @@ export function ReportPage(p: Props) {
                       <ul className="cat-tx" aria-label={`Transaksi ${sl.name}`}>
                         {items.map(x => (
                           <li key={x.id}>
-                            <span className="cat-tx-date">{dateShort.format(x.date)}</span>
-                            <span className="cat-tx-desc">{x.description || "(tanpa keterangan)"}<small>{accountName(x.accountId)}</small></span>
-                            <b>{money(x.amount)}</b>
+                            <button type="button" className="cat-tx-row" aria-label={`Edit transaksi: ${x.description || "tanpa keterangan"}`} title="Ketuk untuk edit, misalnya kalau salah kategori" onClick={() => p.onEditTransaction(x.id)}>
+                              <span className="cat-tx-date">{dateShort.format(x.date)}</span>
+                              <span className="cat-tx-desc">{x.description || "(tanpa keterangan)"}<small>{accountName(x.accountId)}</small></span>
+                              <b>{money(x.amount)}</b>
+                              <Pencil size={13} className="cat-tx-edit" aria-hidden="true" />
+                            </button>
                           </li>
                         ))}
                       </ul>

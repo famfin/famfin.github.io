@@ -171,14 +171,31 @@ describe("halaman Laporan", () => {
     await openReports(user);
     const makan = screen.getByRole("group", { name: "Pengeluaran Makan" });
     expect(within(makan).queryByRole("list")).toBeNull();
-    await user.click(within(makan).getByRole("button"));
+    await user.click(within(makan).getByRole("button", { expanded: false }));
     const list = within(makan).getByRole("list", { name: "Transaksi Makan" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(list.textContent).toMatch(/makan-a/);
     expect(list.textContent).toMatch(rp(800_000));
     expect(list.textContent).not.toMatch(/ojek/);
-    await user.click(within(makan).getByRole("button"));
+    await user.click(within(makan).getByRole("button", { expanded: true }));
     expect(within(makan).queryByRole("list")).toBeNull();
+  });
+
+  it("klik transaksi di rincian kategori membuka form edit; ganti kategori langsung memindahkan angkanya di laporan", async () => {
+    const user = userEvent.setup();
+    await db.transactions.bulkAdd([t("salah-kategori", "expense", THIS, 300_000, "exp-1"), t("aman", "expense", THIS, 100_000, "exp-1")]);
+    await renderApp();
+    await openReports(user);
+    await user.click(within(screen.getByRole("group", { name: "Pengeluaran Makan" })).getByRole("button"));
+    await user.click(screen.getByRole("button", { name: "Edit transaksi: salah-kategori" }));
+    const form = await screen.findByRole("form", { name: "Edit transaksi" });
+    expect((within(form).getByLabelText("Keterangan") as HTMLInputElement).value).toBe("salah-kategori");
+    await user.selectOptions(within(form).getByLabelText("Kategori"), "Transportasi");
+    await user.click(within(form).getByRole("button", { name: "Simpan perubahan" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Edit transaksi" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("group", { name: "Pengeluaran Transportasi" }).textContent).toMatch(rp(300_000)));
+    expect(screen.getByRole("group", { name: "Pengeluaran Makan" }).textContent).toMatch(rp(100_000));
+    expect(screen.getByRole("heading", { name: "Laporan", level: 2 })).toBeTruthy(); // tetap di halaman Laporan
   });
 
   it("bulan lalu: tanpa panel laju; unduh CSV mengunduh file bernama sesuai periode", async () => {

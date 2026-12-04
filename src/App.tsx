@@ -996,6 +996,7 @@ function AppContent() {
             transactions={live}
             accounts={accounts}
             hasAnyData={live.length > 0}
+            onEditTransaction={openEdit}
             onExportCsv={() => { downloadCsv(`famfin-laporan-${reportMonth}.csv`, buildPeriodCsv(reportMonth, categories, accounts, live)); flash(`Laporan ${monthLabel(reportMonth)} diunduh sebagai CSV.`); }}
             onShiftMonth={d => setReportMonth(m => shiftMonth(m, d))}
             onGoCurrent={() => setReportMonth(monthKey)}
