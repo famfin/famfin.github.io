@@ -37,7 +37,7 @@ beforeEach(async () => { await db.delete(); await db.open(); localStorage.clear(
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("halaman Laporan", () => {
-  it("bulan berjalan: kartu, catatan 'belum final', tanpa perbandingan, tren 6 bulan, rincian kategori", async () => {
+  it("bulan berjalan: kartu, catatan 'belum final', laju pengeluaran, tren (periode kosong di awal dibuang), rincian kategori", async () => {
     const user = userEvent.setup();
     await db.transactions.bulkAdd([
       t("gaji", "income", THIS, 5_000_000, "inc-0"),
@@ -51,20 +51,21 @@ describe("halaman Laporan", () => {
 
     expect(card("Pemasukan").textContent).toMatch(rp(5_000_000));
     expect(card("Pengeluaran").textContent).toMatch(rp(1_000_000));
-    expect(card("Pengeluaran").textContent).not.toMatch(/dibanding/); // bulan berjalan belum final: tidak dibandingkan
+    expect(screen.getByRole("group", { name: "Laju pengeluaran" })).toBeTruthy(); // hanya ada untuk periode berjalan
     expect(card("Surplus").textContent).toMatch(rp(4_000_000));
     expect(card("Sisa dari pemasukan").textContent).toMatch(/80%/);
     expect(screen.getByText("Bulan berjalan: angka belum final.")).toBeTruthy();
 
+    // Data pertama ada di bulan lalu, jadi 4 bulan kosong sebelumnya tidak ditampilkan.
     const rows = screen.getAllByRole("group", { name: /^Tren / });
-    expect(rows).toHaveLength(6);
-    expect(rows[0].getAttribute("aria-label")).toBe(`Tren ${monthLabelShort(shiftMonth(THIS, -5))}`);
-    expect(rows[5].getAttribute("aria-label")).toBe(`Tren ${monthLabelShort(THIS)}`);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].getAttribute("aria-label")).toBe(`Tren ${monthLabelShort(PREV)}`);
+    expect(rows[1].getAttribute("aria-label")).toBe(`Tren ${monthLabelShort(THIS)}`);
+    expect(screen.queryByRole("group", { name: `Tren ${monthLabelShort(shiftMonth(THIS, -5))}` })).toBeNull();
     expect(trendRow(THIS).textContent).toMatch(/Masuk Rp\s*5\.000\.000/);
     expect(trendRow(THIS).textContent).toMatch(/Keluar Rp\s*1\.000\.000/);
     expect(trendRow(THIS).textContent).toMatch(/Surplus Rp\s*4\.000\.000/);
     expect(trendRow(PREV).textContent).toMatch(/Keluar Rp\s*500\.000/);
-    expect(trendRow(shiftMonth(THIS, -5)).textContent).toMatch(/Masuk Rp\s*0/);
 
     expect(screen.getByRole("group", { name: "Pengeluaran Makan" }).textContent).toMatch(/Rp\s*800\.000 · 80%/);
     expect(screen.getByRole("group", { name: "Pengeluaran Transportasi" }).textContent).toMatch(/Rp\s*200\.000 · 20%/);
@@ -153,8 +154,85 @@ describe("halaman Laporan", () => {
     await renderApp();
     await openReports(user);
     expect(await screen.findByText("Belum ada pengeluaran di bulan ini.")).toBeTruthy();
-    expect(screen.getAllByRole("group", { name: /^Tren / })).toHaveLength(6);
+    expect(screen.getAllByRole("group", { name: /^Tren / })).toHaveLength(2); // bulan lalu (ada data) + bulan terpilih
     expect(trendRow(PREV).textContent).toMatch(/Keluar Rp\s*1\.000/);
+  });
+
+  it("klik kategori membuka daftar transaksinya, klik lagi menutup; kategori tanpa pengeluaran tidak bisa dibuka", async () => {
+    const user = userEvent.setup();
+    await db.transactions.bulkAdd([
+      t("makan-a", "expense", THIS, 800_000, "exp-1"),
+      t("makan-b", "expense", THIS, 50_000, "exp-1"),
+      t("ojek", "expense", THIS, 200_000, "exp-2"),
+      t("makan-lalu", "expense", PREV, 10_000, "exp-1"),
+      t("ojek-lalu", "expense", PREV, 20_000, "exp-3")
+    ]);
+    await renderApp();
+    await openReports(user);
+    const makan = screen.getByRole("group", { name: "Pengeluaran Makan" });
+    expect(within(makan).queryByRole("list")).toBeNull();
+    await user.click(within(makan).getByRole("button"));
+    const list = within(makan).getByRole("list", { name: "Transaksi Makan" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(list.textContent).toMatch(/makan-a/);
+    expect(list.textContent).toMatch(rp(800_000));
+    expect(list.textContent).not.toMatch(/ojek/);
+    await user.click(within(makan).getByRole("button"));
+    expect(within(makan).queryByRole("list")).toBeNull();
+  });
+
+  it("bulan lalu: tanpa panel laju; unduh CSV mengunduh file bernama sesuai periode", async () => {
+    const user = userEvent.setup();
+    await db.transactions.bulkAdd([t("g", "income", PREV, 4_000_000, "inc-0"), t("m", "expense", PREV, 500_000, "exp-1")]);
+    const created: Blob[] = [];
+    const urlApi = URL as unknown as { createObjectURL: (b: Blob) => string; revokeObjectURL: (u: string) => void };
+    const origCreate = urlApi.createObjectURL, origRevoke = urlApi.revokeObjectURL;
+    urlApi.createObjectURL = (b: Blob) => { created.push(b); return "blob:test"; };
+    urlApi.revokeObjectURL = () => {};
+    let filename = "";
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { filename = this.download; });
+    try {
+      await renderApp();
+      await openReports(user);
+      expect(screen.getByRole("group", { name: "Laju pengeluaran" })).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Bulan sebelumnya" }));
+      await screen.findByText(monthLabel(PREV));
+      expect(screen.queryByRole("group", { name: "Laju pengeluaran" })).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: /Unduh CSV/ }));
+      expect(filename).toBe(`famfin-laporan-${PREV}.csv`);
+      expect(created).toHaveLength(1);
+      expect(created[0].type).toMatch(/text\/csv/);
+    } finally {
+      urlApi.createObjectURL = origCreate; urlApi.revokeObjectURL = origRevoke;
+    }
+  });
+
+  it("bulan lalu: tiap kategori menampilkan naik/turun/baru dibanding periode sebelumnya", async () => {
+    const user = userEvent.setup();
+    await db.transactions.bulkAdd([
+      t("m", "expense", PREV, 500_000, "exp-1"), t("o", "expense", PREV, 30_000, "exp-2"),   // PREV: Makan 500, Transportasi 30
+      t("m2", "expense", PREV2, 400_000, "exp-1"), t("h", "expense", PREV2, 80_000, "exp-7")  // PREV2: Makan 400, Hiburan 80
+    ]);
+    await renderApp();
+    await openReports(user);
+    await user.click(screen.getByRole("button", { name: "Bulan sebelumnya" }));
+    await screen.findByText(monthLabel(PREV));
+    expect(screen.getByRole("group", { name: "Pengeluaran Makan" }).textContent).toMatch(/Naik Rp\s*100\.000 \(\+25%\)/);
+    expect(screen.getByRole("group", { name: "Pengeluaran Transportasi" }).textContent).toMatch(/Baru/);
+    const hilang = screen.getByRole("group", { name: "Pengeluaran Hiburan" }); // dipakai bulan lalu, nol sekarang
+    expect(hilang.textContent).toMatch(/Turun Rp\s*80\.000 \(−100%\)/);
+    expect(within(hilang).queryByRole("button")).toBeNull(); // tidak ada transaksi untuk dibuka
+  });
+
+  it("tombol Unduh CSV nonaktif kalau periode terpilih tidak punya transaksi", async () => {
+    const user = userEvent.setup();
+    await db.transactions.add(t("lalu", "expense", PREV, 1000, "exp-1"));
+    await renderApp();
+    await openReports(user);
+    expect((screen.getByRole("button", { name: /Unduh CSV/ }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Bulan sebelumnya" }));
+    expect((screen.getByRole("button", { name: /Unduh CSV/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

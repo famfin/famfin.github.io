@@ -32,7 +32,8 @@ import { NEW_ACCOUNT, freeAccounts, parseGoalInput, type GoalFormValues } from "
 import { createGoal, updateGoal, markGoalDone, reopenGoal, deleteGoal, restoreGoal } from "./savingsActions";
 import { upcomingBills, describeDue, parseRuleInput, FREQUENCIES, FREQUENCY_LABEL, type RuleFormValues } from "./recurringRules";
 import { payBill, undoPay, skipBill, undoSkip, saveRule, setRuleActive, type PayResult } from "./recurringActions";
-import { monthTotals, buildTrend, expenseBreakdown } from "./reportRules";
+import { monthTotals, buildTrend, compareCategories, periodPace } from "./reportRules";
+import { buildPeriodCsv, downloadCsv } from "./reportCsv";
 import { APP_NAME, SHORT_TAGLINE, TAGLINE, OFFLINE_NOTE } from "./brand";
 import { summarizeBudget, shiftMonth, monthLabel, parseLimit, type BudgetRow } from "./budgetRules";
 import { PWA_OFFLINE_READY, PWA_NEED_REFRESH, type PwaRefreshDetail } from "./pwa-events";
@@ -192,9 +193,9 @@ function AppContent() {
   const payingDebt = payForm ? debts.find(d => d.id === payForm.debtId) : undefined;
   const balanceById = useMemo(() => new Map(balances.map(a => [a.id, a.balance])), [balances]);
   const reportTotals = useMemo(() => monthTotals(reportMonth, live), [reportMonth, live, periodStartDay]);
-  const reportPrevious = useMemo(() => monthTotals(shiftMonth(reportMonth, -1), live), [reportMonth, live, periodStartDay]);
   const reportTrend = useMemo(() => buildTrend(reportMonth, 6, live), [reportMonth, live, periodStartDay]);
-  const reportBreakdown = useMemo(() => expenseBreakdown(reportMonth, categories, live), [reportMonth, categories, live, periodStartDay]);
+  const reportComparison = useMemo(() => compareCategories(reportMonth, categories, live), [reportMonth, categories, live, periodStartDay, todayKey]);
+  const reportPace = useMemo(() => periodPace(reportMonth, reportTotals.income, reportTotals.expense), [reportMonth, reportTotals, periodStartDay, todayKey]);
   const expenseCategories = useMemo(() => categories.filter(c => c.type === "expense" && c.isActive), [categories]);
   const formKeepCategoryId = payingRule?.categoryId ?? (editingId ? transactions.find(x => x.id === editingId)?.categoryId : undefined);
   const ruleKeepCategoryId = ruleForm?.id ? rules.find(r => r.id === ruleForm.id)?.categoryId : undefined;
@@ -989,10 +990,13 @@ function AppContent() {
             month={reportMonth}
             isCurrentMonth={reportMonth === monthKey}
             totals={reportTotals}
-            previous={reportPrevious}
             trend={reportTrend}
-            breakdown={reportBreakdown}
+            comparison={reportComparison}
+            pace={reportPace}
+            transactions={live}
+            accounts={accounts}
             hasAnyData={live.length > 0}
+            onExportCsv={() => { downloadCsv(`famfin-laporan-${reportMonth}.csv`, buildPeriodCsv(reportMonth, categories, accounts, live)); flash(`Laporan ${monthLabel(reportMonth)} diunduh sebagai CSV.`); }}
             onShiftMonth={d => setReportMonth(m => shiftMonth(m, d))}
             onGoCurrent={() => setReportMonth(monthKey)}
           />
