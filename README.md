@@ -23,6 +23,12 @@ Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di br
 - Seed rekening dan kategori awal
 - PWA: bisa di-install dan jalan offline setelah kunjungan pertama; font di-bundle lokal (tanpa Google Fonts)
 
+## Laporan
+- **Per kategori:** tiap kategori menunjukkan naik/turun dibanding periode sebelumnya (Rp dan %), dan bisa diketuk untuk melihat transaksi penyusunnya. Periode yang masih berjalan dibandingkan dengan jumlah hari yang sama di periode lalu (apel dengan apel), bukan dengan periode penuh.
+- **Laju pengeluaran** (hanya periode berjalan): rata-rata per hari, proyeksi pengeluaran sampai akhir periode, proyeksi sisa, dan batas aman per hari. Proyeksinya kasar (rata-rata harian x jumlah hari); tagihan atau belanja besar yang belum terjadi belum ikut. Tanpa pemasukan di periode itu, proyeksi sisa dan batas harian tidak dihitung.
+- **Tren:** periode kosong sebelum data pertama tidak ditampilkan.
+- **Unduh CSV:** transaksi periode terpilih (tanpa sampah), pemisah titik koma, UTF-8 BOM, nominal angka polos. Cocok dibuka di Excel (regional Indonesia) dan Google Sheets. Teks yang diawali = + - @ diberi awalan ' supaya tidak terbaca sebagai rumus.
+
 ## Periode keuangan (tanggal gajian)
 Backup & Restore > Periode keuangan. Pilih tanggal mulai 1-28; default 1 = bulan kalender biasa. Dengan tanggal 25, periode berjalan 25 Nov – 24 Des dan diberi nama sesuai bulan tempat ia **berakhir** (periode Desember). Dashboard, Anggaran, dan Laporan (ringkasan, tren, per kategori) semuanya ikut. Transaksi, saldo rekening, tagihan rutin, dan hutang tidak terpengaruh.
 - Pengaturan disimpan di localStorage perangkat (kunci `famfin_period_start_day`), **tidak ikut file backup**. Setelah restore di perangkat lain, atur ulang tanggalnya.

@@ -1,37 +1,66 @@
-import { formatRupiah } from "./db";
+import { useState } from "react";
+import { ChevronDown, Download } from "lucide-react";
+import { formatRupiah, type Account, type Transaction } from "./db";
 import { monthLabel, monthLabelShort, shiftMonth } from "./budgetRules";
-import { changePercent, savingsRate, type CategorySlice, type MonthTotals } from "./reportRules";
+import { getPeriodStartDay, monthKeyLocal } from "./dateUtils";
+import { changePercent, expensesOfCategory, savingsRate, trimLeadingEmpty, type CategoryComparison, type CategoryChange, type MonthTotals, type Pace } from "./reportRules";
 import { Empty, MonthSwitch } from "./components";
 
 const money = formatRupiah;
+const dateShort = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short" });
 
 interface Props {
   month: string;
   isCurrentMonth: boolean;
   totals: MonthTotals;
-  previous: MonthTotals;
   trend: MonthTotals[];
-  breakdown: { slices: CategorySlice[]; total: number };
+  comparison: CategoryComparison;
+  pace: Pace | null;
+  /** Transaksi aktif (tanpa sampah) untuk rincian per kategori dan ekspor. */
+  transactions: Transaction[];
+  accounts: Account[];
   hasAnyData: boolean;
   onShiftMonth: (delta: number) => void;
   onGoCurrent: () => void;
+  onExportCsv: () => void;
+}
+
+function deltaText(sl: CategoryChange): { text: string; tone: "up" | "down" | "same" | "new" } {
+  if (sl.previous === 0) return { text: "Baru, belum ada di periode pembanding", tone: "new" };
+  if (sl.delta === 0) return { text: "Sama dengan periode pembanding", tone: "same" };
+  const up = sl.delta > 0;
+  const pct = sl.deltaPercent === null ? "" : ` (${up ? "+" : "−"}${Math.abs(sl.deltaPercent)}%)`;
+  return { text: `${up ? "Naik" : "Turun"} ${money(Math.abs(sl.delta))}${pct}`, tone: up ? "up" : "down" };
 }
 
 export function ReportPage(p: Props) {
-  const { totals: t } = p;
+  const { totals: t, comparison: cmp, pace } = p;
+  const [openCat, setOpenCat] = useState<string | null>(null);
   const rate = savingsRate(t.income, t.net);
-  // Bulan berjalan belum selesai, jadi dibandingkan dengan bulan penuh akan menyesatkan: perbandingan hanya untuk bulan yang sudah lewat.
-  const expenseChange = p.isCurrentMonth ? null : changePercent(t.expense, p.previous.expense);
-  const trendMax = Math.max(1, ...p.trend.flatMap(m => [m.income, m.expense]));
+  const prevMonth = shiftMonth(p.month, -1);
+  // Periode berjalan dibandingkan dengan jumlah hari yang sama di periode lalu (cmp.sameDays), bukan dengan periode penuh.
+  const expenseChange = changePercent(t.expense, cmp.previousTotal);
+  const trend = trimLeadingEmpty(p.trend);
+  const trendMax = Math.max(1, ...trend.flatMap(m => [m.income, m.expense]));
+  const unit = getPeriodStartDay() > 1 ? "periode" : "bulan";
+  const hasPeriodTx = p.transactions.some(x => monthKeyLocal(x.date) === p.month);
+  const showDeltas = cmp.previousTotal > 0;
+  const accountName = (id: string) => p.accounts.find(a => a.id === id)?.name ?? "—";
+  const bar = (v: number) => `${Math.max(3, (v / trendMax) * 100)}%`;
 
   return (
     <section className="content">
       <div className="section-heading">
         <div><h2>Laporan</h2><p>Arus kas dan pengeluaran per kategori.</p></div>
+        <div className="heading-actions">
+          <button className="secondary-button" onClick={p.onExportCsv} disabled={!hasPeriodTx} title={hasPeriodTx ? "Unduh transaksi periode ini sebagai CSV" : "Belum ada transaksi di periode ini"}>
+            <Download size={15} /> Unduh CSV
+          </button>
+        </div>
       </div>
 
       <MonthSwitch month={p.month} isCurrentMonth={p.isCurrentMonth} onShift={p.onShiftMonth} onGoCurrent={p.onGoCurrent} />
-      {p.isCurrentMonth && <p className="muted small-text month-note">Bulan berjalan: angka belum final.</p>}
+      {p.isCurrentMonth && <p className="muted small-text month-note">{unit === "periode" ? "Periode" : "Bulan"} berjalan: angka belum final.</p>}
 
       {!p.hasAnyData ? (
         <div className="panel"><Empty text="Belum ada transaksi. Laporan akan terisi setelah kamu mencatat pemasukan dan pengeluaran." /></div>
@@ -42,7 +71,8 @@ export function ReportPage(p: Props) {
             <div className="summary-card">
               <div className="card-top"><span>Pengeluaran</span></div><strong>{money(t.expense)}</strong>
               <small className="negative">
-                {expenseChange === null ? "Uang keluar" : expenseChange === 0 ? `Sama dengan ${monthLabel(shiftMonth(p.month, -1))}` : `${expenseChange > 0 ? "Naik" : "Turun"} ${Math.abs(expenseChange)}% dibanding ${monthLabel(shiftMonth(p.month, -1))}`}
+                {expenseChange === null ? "Uang keluar" : expenseChange === 0 ? `Sama dengan ${monthLabel(prevMonth)}` : `${expenseChange > 0 ? "Naik" : "Turun"} ${Math.abs(expenseChange)}% dibanding ${monthLabel(prevMonth)}`}
+                {expenseChange !== null && cmp.sameDays !== null ? ` (${cmp.sameDays} hari pertama)` : ""}
               </small>
             </div>
             <div className="summary-card">
@@ -57,16 +87,39 @@ export function ReportPage(p: Props) {
             </div>
           </div>
 
+          {pace && (
+            <div className="panel pace-panel" role="group" aria-label="Laju pengeluaran">
+              <div className="panel-heading"><div><h3>Laju pengeluaran</h3><p>Hari ke-{pace.elapsedDays} dari {pace.totalDays} · sisa {pace.daysLeft} hari termasuk hari ini</p></div></div>
+              <div className="pace-grid">
+                <div><span>Rata-rata per hari</span><strong>{money(pace.avgPerDay)}</strong><small>Pengeluaran sejauh ini dibagi hari berjalan</small></div>
+                <div><span>Proyeksi pengeluaran</span><strong>{money(pace.projectedExpense)}</strong><small>Sampai akhir periode, kalau polanya sama</small></div>
+                {pace.projectedNet !== null && pace.netSoFar !== null && pace.safePerDay !== null ? (
+                  <>
+                    <div><span>{pace.projectedNet < 0 ? "Proyeksi defisit" : "Proyeksi sisa"}</span><strong className={pace.projectedNet < 0 ? "negative" : ""}>{money(Math.abs(pace.projectedNet))}</strong><small>Pemasukan dikurangi proyeksi pengeluaran</small></div>
+                    <div>
+                      <span>Batas aman per hari</span>
+                      <strong className={pace.netSoFar <= 0 ? "negative" : ""}>{money(pace.safePerDay)}</strong>
+                      <small>{pace.netSoFar <= 0 ? "Pengeluaran sudah melewati pemasukan periode ini" : `Sisa ${money(pace.netSoFar)} untuk ${pace.daysLeft} hari`}</small>
+                    </div>
+                  </>
+                ) : (
+                  <div className="pace-note">Belum ada pemasukan di periode ini, jadi proyeksi sisa dan batas harian belum dihitung.</div>
+                )}
+              </div>
+              <p className="muted small-text">Proyeksi kasar: rata-rata harian dikali jumlah hari. Tagihan atau belanja besar yang belum terjadi belum ikut dihitung.</p>
+            </div>
+          )}
+
           <div className="two-column report-columns">
             <div className="panel">
-              <div className="panel-heading"><div><h3>Tren 6 bulan</h3><p>Pemasukan dan pengeluaran per bulan</p></div></div>
+              <div className="panel-heading"><div><h3>Tren {unit}</h3><p>Pemasukan dan pengeluaran, sampai 6 {unit} terakhir</p></div></div>
               <div className="trend-legend" aria-hidden="true"><span><i className="dot in" /> Masuk</span><span><i className="dot out" /> Keluar</span></div>
-              {p.trend.map(m => (
+              {trend.map(m => (
                 <div className={`trend-row ${m.month === p.month ? "selected" : ""}`} key={m.month} role="group" aria-label={`Tren ${monthLabelShort(m.month)}`}>
                   <div className="trend-label">{monthLabelShort(m.month)}</div>
                   <div className="trend-bars" aria-hidden="true">
-                    <div className="bar in" style={{ width: `${(m.income / trendMax) * 100}%` }} />
-                    <div className="bar out" style={{ width: `${(m.expense / trendMax) * 100}%` }} />
+                    {m.income > 0 && <div className="bar in" style={{ width: bar(m.income) }} />}
+                    {m.expense > 0 && <div className="bar out" style={{ width: bar(m.expense) }} />}
                   </div>
                   <div className="trend-nums">
                     <span>Masuk {money(m.income)}</span>
@@ -78,13 +131,42 @@ export function ReportPage(p: Props) {
             </div>
 
             <div className="panel">
-              <div className="panel-heading"><div><h3>Pengeluaran per kategori</h3><p>{monthLabel(p.month)} · total {money(p.breakdown.total)}</p></div></div>
-              {p.breakdown.slices.length === 0 ? <Empty text="Belum ada pengeluaran di bulan ini." /> : p.breakdown.slices.map(sl => (
-                <div className="cat-row" key={sl.categoryId} role="group" aria-label={`Pengeluaran ${sl.name}`}>
-                  <div className="cat-head"><strong>{sl.name}</strong><span>{money(sl.amount)} · {Math.round(sl.percent)}%</span></div>
-                  <div className="cat-bar" aria-hidden="true"><span style={{ width: `${sl.percent}%` }} /></div>
-                </div>
-              ))}
+              <div className="panel-heading"><div><h3>Pengeluaran per kategori</h3><p>{monthLabel(p.month)} · total {money(cmp.total)}</p></div></div>
+              {showDeltas && cmp.slices.length > 0 && (
+                <p className="muted small-text cat-basis">
+                  Dibanding {monthLabel(prevMonth)}{cmp.sameDays !== null ? `, ${cmp.sameDays} hari pertama saja (periode ini belum selesai)` : ""}. Ketuk kategori untuk lihat transaksinya.
+                </p>
+              )}
+              {cmp.slices.length === 0 ? <Empty text={`Belum ada pengeluaran di ${unit} ini.`} /> : cmp.slices.map(sl => {
+                const open = openCat === sl.categoryId;
+                const d = deltaText(sl);
+                const items = open ? expensesOfCategory(p.month, sl.categoryId, p.transactions) : [];
+                const body = (
+                  <>
+                    <div className="cat-head"><strong>{sl.amount > 0 && <ChevronDown size={14} className={`cat-chevron ${open ? "open" : ""}`} />}{sl.name}</strong><span>{money(sl.amount)} · {Math.round(sl.percent)}%</span></div>
+                    <div className="cat-bar" aria-hidden="true"><span style={{ width: `${sl.percent}%` }} /></div>
+                    {showDeltas && <div className={`cat-delta ${d.tone}`}>{d.text}</div>}
+                  </>
+                );
+                return (
+                  <div className="cat-row" key={sl.categoryId} role="group" aria-label={`Pengeluaran ${sl.name}`}>
+                    {sl.amount > 0
+                      ? <button type="button" className="cat-toggle" aria-expanded={open} onClick={() => setOpenCat(open ? null : sl.categoryId)}>{body}</button>
+                      : <div className="cat-toggle static">{body}</div>}
+                    {open && (
+                      <ul className="cat-tx" aria-label={`Transaksi ${sl.name}`}>
+                        {items.map(x => (
+                          <li key={x.id}>
+                            <span className="cat-tx-date">{dateShort.format(x.date)}</span>
+                            <span className="cat-tx-desc">{x.description || "(tanpa keterangan)"}<small>{accountName(x.accountId)}</small></span>
+                            <b>{money(x.amount)}</b>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </>
