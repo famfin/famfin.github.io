@@ -52,8 +52,7 @@ type AccountForm = { id?: string; name: string; type: AccountType; initialBalanc
 const money = formatRupiah;
 const EMPTY_ACCOUNT_FORM: AccountForm = { name: "", type: "bank", initialBalance: "" };
 
-function AppContent() {
-  const [page, setPage] = useState<Page>("dashboard");
+function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]); // termasuk yang di sampah
@@ -164,6 +163,12 @@ function AppContent() {
       window.removeEventListener(PWA_NEED_REFRESH, onRefresh);
     };
   }, []);
+
+  // Pindah halaman selalu mulai dari atas, supaya transisi terasa bersih (tidak nyangkut di posisi scroll halaman sebelumnya).
+  useEffect(() => {
+    const el = document.scrollingElement;
+    if (el) el.scrollTop = 0;
+  }, [page]);
 
   // Notifikasi hilang sendiri; yang punya tombol "Urungkan" diberi waktu lebih lama.
   useEffect(() => {
@@ -816,7 +821,7 @@ function AppContent() {
       <main className="main">
         <header className="topbar">
           <button className="menu-button" aria-label="Buka menu" onClick={() => setMobileMenu(true)}><Menu /></button>
-          <div><div className="eyebrow">PERSONAL FINANCE</div><h1>{nav.find(n => n.id === page)?.label}</h1></div>
+          <div><div className="eyebrow">PERSONAL FINANCE</div><h1 key={page} className="page-title">{nav.find(n => n.id === page)?.label}</h1></div>
           <button className="primary-button top-add" onClick={() => setShowForm(true)}><Plus size={17} /> Catat transaksi</button>
         </header>
 
@@ -1375,5 +1380,9 @@ function AppContent() {
 }
 
 export default function App() {
-  return <PinGate><AppContent /></PinGate>;
+  // Halaman aktif disimpan DI ATAS PinGate. Saat terkunci, AppContent di-unmount (data tidak dirender sama sekali),
+  // tapi state ini tetap hidup, jadi setelah PIN benar user kembali ke halaman yang tadi dibuka.
+  // Cuma nama halaman yang diingat, bukan data apa pun.
+  const [page, setPage] = useState<Page>("dashboard");
+  return <PinGate><AppContent page={page} setPage={setPage} /></PinGate>;
 }
