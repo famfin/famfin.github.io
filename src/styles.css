@@ -168,3 +168,61 @@
 .cat-tx b{font-weight:700;white-space:nowrap}
 @media(max-width:1050px){.pace-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.cat-toggle{padding:4px 0}.cat-tx-row{min-height:44px;align-items:center}}
+
+/* ===== Animasi & transisi =====
+   Prinsip: gerak hanya untuk menunjukkan apa yang berubah (pindah halaman, buka dialog, notifikasi, bar terisi),
+   singkat (150–350 ms), easing keluar yang lembut, dan dimatikan otomatis kalau pengguna memilih "kurangi gerakan". */
+:root{--ease-out:cubic-bezier(.22,1,.36,1);--ease-in-out:cubic-bezier(.65,0,.35,1);--t-fast:.15s;--t-base:.22s;--t-slow:.34s}
+
+@keyframes rise-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
+@keyframes pop-in{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes slide-down-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes grow-x{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes title-in{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+
+/* Pindah halaman: blok-blok utama halaman muncul berurutan, tipis saja. fill-mode "backwards" supaya tidak ada transform tersisa setelah selesai. */
+.content>*{animation:rise-in var(--t-slow) var(--ease-out) backwards}
+.content>*:nth-child(2){animation-delay:.04s}
+.content>*:nth-child(3){animation-delay:.08s}
+.content>*:nth-child(4){animation-delay:.12s}
+.content>*:nth-child(5){animation-delay:.16s}
+.content>*:nth-child(n+6){animation-delay:.2s}
+.page-title{animation:title-in var(--t-slow) var(--ease-out) backwards}
+
+/* Bar anggaran / laporan terisi dari kiri (lebar asli tetap dari inline style). */
+.budget-bar>span,.cat-bar>span,.bar{transform-origin:left center;animation:grow-x .6s var(--ease-out) .12s backwards}
+.budget-bar>span,.cat-bar>span{transition:width var(--t-slow) var(--ease-out),background-color var(--t-base) ease}
+.bar{transition:width var(--t-slow) var(--ease-out)}
+
+/* Dialog: latar memudar, kotak naik sedikit. */
+.modal-backdrop{animation:fade-in var(--t-base) ease backwards}
+.modal{animation:pop-in var(--t-slow) var(--ease-out) backwards}
+
+/* Notifikasi & pengingat backup turun dari atas. */
+.notice,.backup-banner{animation:slide-down-in var(--t-slow) var(--ease-out) backwards}
+
+/* Layar kunci PIN. */
+.lock-card{animation:pop-in .4s var(--ease-out) backwards}
+
+/* Daftar transaksi per kategori (laporan) terbuka halus. */
+.cat-tx{animation:slide-down-in var(--t-base) var(--ease-out) backwards}
+
+/* Transisi interaksi: tombol, menu, input. */
+.nav-item,.primary-button,.secondary-button,.icon-button,.text-button,.update-button,.type-switch button,.cat-tx-row{transition:background-color var(--t-base) ease,color var(--t-base) ease,border-color var(--t-base) ease,box-shadow var(--t-base) ease,transform var(--t-fast) ease}
+.nav-item:active{transform:scale(.98)}
+.field input,.field select{transition:border-color var(--t-base) ease,box-shadow var(--t-base) ease}
+.type-switch button.selected{transition:background-color var(--t-base) ease,color var(--t-base) ease,box-shadow var(--t-base) ease}
+.nav-badge{animation:pop-in var(--t-base) var(--ease-out) backwards}
+.summary-card,.panel{transition:border-color var(--t-base) ease,box-shadow var(--t-base) ease}
+.account-card:hover,.summary-card:not(.balance-card):hover{border-color:#d3e3de;box-shadow:0 4px 14px #193d3010}
+
+/* Menu samping di HP: geser mulus, latar gelap ikut memudar. */
+@media(max-width:720px){
+  .sidebar{transition:transform var(--t-slow) var(--ease-out),box-shadow var(--t-slow) ease;will-change:transform}
+}
+
+/* Hormati preferensi "kurangi gerakan" di perangkat. */
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
+}

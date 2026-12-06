@@ -103,6 +103,31 @@ describe("layar kunci PIN", () => {
     expect(screen.queryByText("Rekening Bank")).toBeNull();
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
   });
+
+  it("setelah terkunci otomatis lalu PIN benar: kembali ke halaman yang tadi dibuka, bukan dashboard", async () => {
+    await setPin(PIN, 1000);
+    const user = userEvent.setup();
+    render(<App />);
+    typePin(await screen.findByLabelText("PIN"), PIN);
+    await screen.findByText("Rekening Bank");
+    await openBackupPage(user);
+
+    let now = 9_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const setVisibility = (v: "hidden" | "visible") => {
+      Object.defineProperty(document, "visibilityState", { value: v, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    setVisibility("hidden"); now += 20_000; setVisibility("visible");
+    await screen.findByRole("form", { name: "Buka kunci" });
+    expect(screen.queryByRole("heading", { level: 2, name: "Backup & restore" })).toBeNull(); // isi tetap tidak dirender
+
+    typePin(lockInput(), PIN);
+    await screen.findByRole("heading", { level: 2, name: "Backup & restore" });
+    await screen.findByRole("button", { name: /^Backup/ }); // tunggu AppContent selesai memuat data sebelum test berakhir
+    await new Promise(r => setTimeout(r, 100));
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  });
 });
 
 describe("pengaturan PIN di halaman Backup", () => {
