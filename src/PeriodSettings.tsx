@@ -7,7 +7,7 @@ const DAYS = Array.from({ length: MAX_PERIOD_DAY - MIN_PERIOD_DAY + 1 }, (_, i) 
 export function PeriodSettings({ startDay, currentKey, onChange }: { startDay: number; currentKey: string; onChange: (day: number) => void }) {
   return (
     <div className="panel protection">
-      <div className="panel-heading"><div><h3>Periode keuangan</h3><p>Atur tanggal mulai periode, misalnya tanggal gajian</p></div></div>
+      <div className="panel-heading"><div><h3>Periode keuangan</h3><p>Tanggal mulai periode, mis. tanggal gajian</p></div></div>
       <div className="status-row">
         <div className="status-icon ok"><CalendarRange size={18} /></div>
         <div className="status-text">

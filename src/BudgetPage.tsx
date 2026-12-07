@@ -30,7 +30,7 @@ export function BudgetPage(p: Props) {
   return (
     <section className="content">
       <div className="section-heading">
-        <div><h2>Anggaran bulanan</h2><p>Batas pengeluaran per kategori dibanding realisasinya.</p></div>
+        <div><h2>Anggaran bulanan</h2><p>Batas vs realisasi per kategori.</p></div>
         <div className="heading-actions">
           {p.copyableCount > 0 && (
             <button className="secondary-button" onClick={p.onCopyPrevious}><Copy size={15} /> Salin dari {prevLabel}</button>
@@ -88,7 +88,7 @@ export function BudgetPage(p: Props) {
 
       {s.unbudgeted.length > 0 && (
         <div className="panel unbudgeted">
-          <div className="panel-heading"><div><h3>Pengeluaran di luar anggaran</h3><p>Kategori ini ada pengeluaran bulan ini tapi belum punya batas</p></div></div>
+          <div className="panel-heading"><div><h3>Pengeluaran di luar anggaran</h3><p>Ada pengeluaran bulan ini, belum ada batas</p></div></div>
           {s.unbudgeted.map(u => (
             <div className="account-row" key={u.categoryId}>
               <div className="account-info"><strong>{u.categoryName}</strong></div>

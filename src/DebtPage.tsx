@@ -101,7 +101,7 @@ export function DebtPage(p: Props) {
   return (
     <section className="content">
       <div className="section-heading">
-        <div><h2>Hutang & piutang</h2><p>Catatan terpisah dari saldo rekening. Mencatat atau membayar di sini tidak mengubah saldo.</p></div>
+        <div><h2>Hutang & piutang</h2><p>Terpisah dari saldo rekening; tidak mengubah saldo.</p></div>
         <button className="primary-button" onClick={p.onAdd}><Plus size={17} /> Catat hutang</button>
       </div>
 
@@ -127,8 +127,7 @@ export function DebtPage(p: Props) {
       )}
 
       <p className="muted small-text savings-note">
-        Sisa dan status lunas dihitung dari total pembayaran, jadi tidak bisa selisih. Catatan ini tidak membuat transaksi: kalau uangnya memang keluar atau
-        masuk lewat rekening, catat juga di halaman Transaksi.
+        Sisa dan status lunas dihitung dari total pembayaran. Tidak membuat transaksi: kalau uangnya lewat rekening, catat juga di Transaksi.
       </p>
     </section>
   );

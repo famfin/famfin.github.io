@@ -34,7 +34,7 @@ export function RecurringPage(p: Props) {
   return (
     <section className="content">
       <div className="section-heading">
-        <div><h2>Tagihan rutin</h2><p>Jadwal pembayaran berulang. Saldo baru berubah setelah kamu menekan Bayar.</p></div>
+        <div><h2>Tagihan rutin</h2><p>Jadwal bayar berulang. Saldo berubah saat kamu menekan Bayar.</p></div>
         <button className="primary-button" onClick={p.onAdd}><Plus size={17} /> Tambah tagihan</button>
       </div>
 

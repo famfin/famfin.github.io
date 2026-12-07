@@ -17,7 +17,7 @@ export function CategoryPage(p: Props) {
   return (
     <section className="content">
       <div className="section-heading">
-        <div><h2>Kategori</h2><p>Atur sendiri kategori untuk transaksi, anggaran, dan tagihan.</p></div>
+        <div><h2>Kategori</h2><p>Kategori untuk transaksi, anggaran, dan tagihan.</p></div>
       </div>
 
       {CATEGORY_TYPES.map(type => {
