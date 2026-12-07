@@ -40,4 +40,13 @@ describe("kesiapan tampilan HP (aturan CSS penjaga)", () => {
   it("kartu ringkasan tidak meluap di layar 320px", () => {
     expect(media("max-width:390px")).toMatch(/\.summary-card strong\{[^}]*overflow-wrap:anywhere/);
   });
+  it("menu HP: latar gelap berupa elemen sendiri (bukan box-shadow raksasa), menu tertutup disembunyikan", () => {
+    const m = media("max-width:720px");
+    expect(m).toMatch(/\.sidebar-scrim\{[^}]*opacity:0/);
+    expect(m).toMatch(/\.sidebar\{[^}]*visibility:hidden/);
+    expect(m).not.toMatch(/100vmax/);
+  });
+  it("hover tidak nyangkut di layar sentuh", () => {
+    expect(css).toMatch(/@media\(hover:hover\)\{\.account-card:hover/);
+  });
 });

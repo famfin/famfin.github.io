@@ -105,10 +105,10 @@ export function ReportPage(p: Props) {
                     </div>
                   </>
                 ) : (
-                  <div className="pace-note">Belum ada pemasukan di periode ini, jadi proyeksi sisa dan batas harian belum dihitung.</div>
+                  <div className="pace-note">Belum ada pemasukan, jadi proyeksi dan batas harian belum dihitung.</div>
                 )}
               </div>
-              <p className="muted small-text">Proyeksi kasar: rata-rata harian dikali jumlah hari. Tagihan atau belanja besar yang belum terjadi belum ikut dihitung.</p>
+              <p className="muted small-text">Proyeksi kasar (rata-rata harian × jumlah hari); tagihan atau belanja besar yang belum terjadi belum dihitung.</p>
             </div>
           )}
 

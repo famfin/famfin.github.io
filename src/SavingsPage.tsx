@@ -34,7 +34,7 @@ export function SavingsPage(p: Props) {
   return (
     <section className="content">
       <div className="section-heading">
-        <div><h2>Tabungan</h2><p>Target tabungan. Progres dihitung dari saldo rekening yang terhubung.</p></div>
+        <div><h2>Tabungan</h2><p>Progres dihitung dari saldo rekening terhubung.</p></div>
         <button className="primary-button" onClick={p.onAdd}><Plus size={17} /> Tambah target</button>
       </div>
 
@@ -110,8 +110,7 @@ export function SavingsPage(p: Props) {
       )}
 
       <p className="muted small-text savings-note">
-        Satu rekening untuk satu target, dan uangnya tidak pernah terhitung dua kali: progres selalu sama dengan saldo rekening. Setoran dicatat sebagai
-        transfer (bukan pengeluaran), jadi total saldo tidak berubah.
+        Progres selalu sama dengan saldo rekening. Setoran dicatat sebagai transfer, jadi total saldo tidak berubah.
       </p>
     </section>
   );

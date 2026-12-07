@@ -84,6 +84,14 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const [budgetError, setBudgetError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
+  // Menu HP terbuka: halaman di belakang tidak ikut ter-scroll, Esc menutup menu.
+  useEffect(() => {
+    if (!mobileMenu) return;
+    document.body.classList.add("menu-open");
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMobileMenu(false); };
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.classList.remove("menu-open"); window.removeEventListener("keydown", onKey); };
+  }, [mobileMenu]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [showTrash, setShowTrash] = useState(false);
   const [accountForm, setAccountForm] = useState<AccountForm | null>(null);
@@ -798,6 +806,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
 
   return (
     <div className="app-shell">
+      <div className={`sidebar-scrim ${mobileMenu ? "open" : ""}`} onClick={() => setMobileMenu(false)} aria-hidden="true" />
       <aside className={`sidebar ${mobileMenu ? "open" : ""}`}>
         <div className="brand">
           <div className="brand-icon"><Wallet size={21} /></div>
@@ -849,7 +858,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         {page === "dashboard" && (
           <section className="content">
             <div className="welcome-row">
-              <div><h2>Ringkasan keuangan</h2><p>Pantau kondisi keuanganmu dalam satu tempat.</p></div>
+              <div><h2>Ringkasan keuangan</h2><p>Kondisi keuanganmu sekilas.</p></div>
               <span className="date-chip">{new Intl.DateTimeFormat("id-ID", { dateStyle: "long" }).format(new Date())}</span>
             </div>
             <div className="summary-grid">
@@ -872,7 +881,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             )}
             <div className="two-column">
               <div className="panel">
-                <div className="panel-heading"><div><h3>Saldo rekening</h3><p>Posisi saldo setiap tempat penyimpanan uang</p></div><button className="text-button" onClick={() => setPage("accounts")}>Lihat semua</button></div>
+                <div className="panel-heading"><div><h3>Saldo rekening</h3><p>Saldo tiap rekening</p></div><button className="text-button" onClick={() => setPage("accounts")}>Lihat semua</button></div>
                 {activeBalances.length === 0 ? <Empty text="Belum ada rekening aktif." /> : activeBalances.map(a => (
                   <div className="account-row" key={a.id}>
                     <div className="account-avatar"><Wallet size={18} /></div>
@@ -896,7 +905,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             <div className="section-heading">
               <div>
                 <h2>{showTrash ? "Sampah transaksi" : "Semua transaksi"}</h2>
-                <p>{showTrash ? "Transaksi di sini tidak dihitung ke saldo. Pulihkan atau hapus permanen." : "Riwayat pemasukan, pengeluaran, dan transfer."}</p>
+                <p>{showTrash ? "Tidak dihitung ke saldo. Pulihkan atau hapus permanen." : "Pemasukan, pengeluaran, dan transfer."}</p>
               </div>
               <div className="heading-actions">
                 {showTrash ? (
@@ -1011,7 +1020,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         {page === "accounts" && (
           <section className="content">
             <div className="section-heading">
-              <div><h2>Rekening & dompet</h2><p>Kelola sumber dan tempat penyimpanan uang.</p></div>
+              <div><h2>Rekening & dompet</h2><p>Tempat kamu menyimpan uang.</p></div>
               <button className="primary-button" onClick={() => openAccountForm(EMPTY_ACCOUNT_FORM)}><Plus size={17} /> Tambah rekening</button>
             </div>
             <div className="account-grid">
@@ -1052,28 +1061,28 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
 
         {page === "backup" && (
           <section className="content">
-            <div className="section-heading"><div><h2>Backup & restore</h2><p>Kontrol dan amankan salinan data keuanganmu.</p></div></div>
+            <div className="section-heading"><div><h2>Backup & restore</h2><p>Amankan salinan datamu.</p></div></div>
             <div className="backup-grid">
               <div className="panel backup-card">
                 <div className="backup-icon"><Download /></div>
                 <h3>Export backup</h3>
-                <p>Unduh seluruh data rekening, kategori, transaksi (termasuk isi sampah), anggaran, tagihan, tabungan, dan hutang dalam satu file JSON.</p>
+                <p>Unduh semua datamu dalam satu file JSON.</p>
                 <label className="field"><span>Password backup (opsional)</span><input type="password" autoComplete="new-password" maxLength={200} placeholder="Kosongkan untuk backup biasa" value={backupPass} onChange={e => setBackupPass(e.target.value)} /></label>
                 {backupPass !== "" && <label className="field"><span>Ulangi password</span><input type="password" autoComplete="new-password" maxLength={200} value={backupPass2} onChange={e => setBackupPass2(e.target.value)} /></label>}
                 {exportError && <div className="form-error" role="alert">{exportError}</div>}
-                <p className="backup-hint">Dengan password, file dienkripsi (AES-256) dan tidak bisa dibuka tanpa itu. Lupa password = file tidak bisa dipulihkan, tidak ada reset. Pakai password terpisah dari PIN, minimal 8 karakter.</p>
+                <p className="backup-hint">Dengan password, file dienkripsi (AES-256). Lupa password = file tak bisa dipulihkan. Pakai password beda dari PIN, min. 8 karakter.</p>
                 <button className="primary-button" onClick={doExport}><Download size={17} /> Download backup</button>
               </div>
               <div className="panel backup-card">
                 <div className="backup-icon blue"><Upload /></div>
                 <h3>Restore backup</h3>
-                <p>Memulihkan data dari file backup. Data yang ada saat ini akan diganti.</p>
+                <p>Pulihkan dari file backup. Data saat ini akan diganti.</p>
                 <label className="secondary-button"><Upload size={17} /> Pilih file backup<input type="file" accept="application/json,.json" hidden onChange={e => { restore(e.target.files?.[0]); e.target.value = ""; }} /></label>
               </div>
             </div>
 
             <div className="panel protection">
-              <div className="panel-heading"><div><h3>Perlindungan data</h3><p>Status backup dan penyimpanan di browser ini</p></div></div>
+              <div className="panel-heading"><div><h3>Perlindungan data</h3><p>Status backup & penyimpanan</p></div></div>
               <div className="status-row">
                 <div className={`status-icon ${bStatus.level === "ok" ? "ok" : "warn"}`}>{bStatus.level === "ok" ? <ShieldCheck size={18} /> : <ShieldAlert size={18} />}</div>
                 <div className="status-text">
@@ -1114,7 +1123,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
               <RefreshCw size={18} />
               <div>
                 <strong>Data tersimpan secara lokal</strong>
-                <p>Transaksi disimpan di database browser pada perangkat ini. Backup secara berkala ke lokasi aman seperti penyimpanan eksternal.</p>
+                <p>Data disimpan di browser perangkat ini. Backup berkala ke tempat aman.</p>
               </div>
             </div>
           </section>
@@ -1127,7 +1136,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             <div className="modal-header">
               <div>
                 <h2>{savingGoal ? "Setor ke tabungan" : payingRule ? "Bayar tagihan" : editingId ? "Edit transaksi" : "Catat transaksi"}</h2>
-                <p>{savingGoal ? `${savingGoal.name} · dicatat sebagai transfer ke rekening target` : payingRule ? `${payingRule.name} · jatuh tempo ${formatDateKey(payingRule.nextDueDate)}` : editingId ? "Ubah detail transaksi ini." : "Masukkan aktivitas keuangan baru."}</p>
+                <p>{savingGoal ? `${savingGoal.name} · transfer ke rekening target` : payingRule ? `${payingRule.name} · jatuh tempo ${formatDateKey(payingRule.nextDueDate)}` : editingId ? "Ubah detail transaksi ini." : "Masukkan aktivitas keuangan baru."}</p>
               </div>
               <button type="button" className="icon-button" aria-label="Tutup" onClick={closeForm}><X /></button>
             </div>
@@ -1177,7 +1186,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setGoalForm(null); }}>
           <form className="modal" onSubmit={submitGoal} aria-label={goalForm.id ? "Ubah target" : "Tambah target"}>
             <div className="modal-header">
-              <div><h2>{goalForm.id ? "Ubah target" : "Tambah target"}</h2><p>Progres dihitung dari saldo rekening yang terhubung.</p></div>
+              <div><h2>{goalForm.id ? "Ubah target" : "Tambah target"}</h2><p>Progres dari saldo rekening terhubung.</p></div>
               <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setGoalForm(null)}><X /></button>
             </div>
             {goalError && <div className="form-error" role="alert">{goalError}</div>}
@@ -1189,7 +1198,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
                 {freeAccounts(accounts, goals, goalForm.id).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
             </label>
-            <p className="muted small-text">Satu rekening untuk satu target. Uang di rekening itulah yang dihitung sebagai tabungan.</p>
+            <p className="muted small-text">Satu rekening per target; saldonya dihitung sebagai tabungan.</p>
             <label className="field"><span>Tanggal target (opsional)</span><input type="date" value={goalForm.targetDate} onChange={e => setGoalForm(f => f && ({ ...f, targetDate: e.target.value }))} /></label>
             <div className="modal-actions">
               <button type="button" className="secondary-button" onClick={() => setGoalForm(null)}>Batal</button>
@@ -1203,7 +1212,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setPendingRestore(null); }}>
           <form className="modal" onSubmit={submitRestorePassphrase} aria-label="Password backup">
             <div className="modal-header">
-              <div><h2>Backup terenkripsi</h2><p>Masukkan password yang dipakai saat backup dibuat.</p></div>
+              <div><h2>Backup terenkripsi</h2><p>Masukkan password saat backup dibuat.</p></div>
               <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setPendingRestore(null)}><X /></button>
             </div>
             {restoreError && <div className="form-error" role="alert">{restoreError}</div>}
@@ -1220,7 +1229,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setDebtForm(null); }}>
           <form className="modal" onSubmit={submitDebt} aria-label={debtForm.id ? "Ubah hutang" : "Catat hutang"}>
             <div className="modal-header">
-              <div><h2>{debtForm.id ? "Ubah catatan" : "Catat hutang"}</h2><p>Tidak mengubah saldo rekening. Pembayaran dicatat terpisah.</p></div>
+              <div><h2>{debtForm.id ? "Ubah catatan" : "Catat hutang"}</h2><p>Tidak mengubah saldo rekening.</p></div>
               <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setDebtForm(null)}><X /></button>
             </div>
             {debtError && <div className="form-error" role="alert">{debtError}</div>}
@@ -1271,7 +1280,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setRuleForm(null); }}>
           <form className="modal" onSubmit={submitRule} aria-label={ruleForm.id ? "Ubah tagihan" : "Tambah tagihan"}>
             <div className="modal-header">
-              <div><h2>{ruleForm.id ? "Ubah tagihan" : "Tambah tagihan"}</h2><p>Jadwal pembayaran berulang. Belum mengubah saldo sampai kamu membayarnya.</p></div>
+              <div><h2>{ruleForm.id ? "Ubah tagihan" : "Tambah tagihan"}</h2><p>Saldo baru berubah saat kamu menekan Bayar.</p></div>
               <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setRuleForm(null)}><X /></button>
             </div>
             {ruleError && <div className="form-error" role="alert">{ruleError}</div>}
@@ -1329,7 +1338,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCategoryForm(null); }}>
           <form className="modal" onSubmit={submitCategory} aria-label={categoryForm.id ? "Ubah kategori" : "Tambah kategori"}>
             <div className="modal-header">
-              <div><h2>{categoryForm.id ? "Ubah kategori" : "Tambah kategori"}</h2><p>{categoryForm.id ? "Ganti nama saja; transaksi lama ikut memakai nama baru." : "Kategori baru langsung bisa dipakai untuk transaksi dan anggaran."}</p></div>
+              <div><h2>{categoryForm.id ? "Ubah kategori" : "Tambah kategori"}</h2><p>{categoryForm.id ? "Transaksi lama ikut pakai nama baru." : "Langsung bisa dipakai di transaksi dan anggaran."}</p></div>
               <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setCategoryForm(null)}><X /></button>
             </div>
             {categoryError && <div className="form-error" role="alert">{categoryError}</div>}
@@ -1353,7 +1362,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setAccountForm(null); }}>
           <form className="modal" onSubmit={saveAccount} aria-label={accountForm.id ? "Edit rekening" : "Tambah rekening"}>
             <div className="modal-header">
-              <div><h2>{accountForm.id ? "Edit rekening" : "Tambah rekening"}</h2><p>Tempat menyimpan uang: dompet, bank, atau e-wallet.</p></div>
+              <div><h2>{accountForm.id ? "Edit rekening" : "Tambah rekening"}</h2><p>Dompet, bank, atau e-wallet.</p></div>
               <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setAccountForm(null)}><X /></button>
             </div>
             {accountError && <div className="form-error" role="alert">{accountError}</div>}
@@ -1367,7 +1376,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
               </div>
             </div>
             <label className="field"><span>Saldo awal (Rp)</span><input type="number" min="0" step="1" placeholder="0" value={accountForm.initialBalance} onChange={e => setAccountForm(f => f && ({ ...f, initialBalance: e.target.value }))} /></label>
-            {accountForm.id && <p className="muted">Mengubah saldo awal akan menghitung ulang saldo rekening ini.</p>}
+            {accountForm.id && <p className="muted">Ubah saldo awal = saldo dihitung ulang.</p>}
             <div className="modal-actions">
               <button type="button" className="secondary-button" onClick={() => setAccountForm(null)}>Batal</button>
               <button className="primary-button" type="submit">{accountForm.id ? "Simpan perubahan" : "Tambah rekening"}</button>
