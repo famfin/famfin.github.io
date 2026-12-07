@@ -136,7 +136,7 @@ export function ReportPage(p: Props) {
               <div className="panel-heading"><div><h3>Pengeluaran per kategori</h3><p>{monthLabel(p.month)} · total {money(cmp.total)}</p></div></div>
               {showDeltas && cmp.slices.length > 0 && (
                 <p className="muted small-text cat-basis">
-                  Dibanding {monthLabel(prevMonth)}{cmp.sameDays !== null ? `, ${cmp.sameDays} hari pertama saja` : ""}. Ketuk kategori untuk lihat transaksinya.
+                  Dibanding {monthLabel(prevMonth)}{cmp.sameDays !== null ? `, ${cmp.sameDays} hari pertama saja (periode ini belum selesai)` : ""}. Ketuk kategori untuk lihat transaksinya, ketuk transaksi untuk mengedit.
                 </p>
               )}
               {cmp.slices.length === 0 ? <Empty text={`Belum ada pengeluaran di ${unit} ini.`} /> : cmp.slices.map(sl => {

@@ -158,10 +158,10 @@
 .cat-tx{list-style:none;margin:10px 0 2px;padding:0;border-left:2px solid #e7eeeb}
 .cat-tx li{padding:0}
 .cat-tx-row{display:grid;grid-template-columns:48px minmax(0,1fr) auto 16px;gap:8px;align-items:baseline;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 6px 8px 10px;font:inherit;font-size:11px;color:inherit;cursor:pointer}
-@media(hover:hover){.cat-tx-row:hover{background:#f1f7f5}}
+.cat-tx-row:hover{background:#f1f7f5}
 .cat-tx-row:focus-visible{outline:2px solid #0f766e;outline-offset:-2px}
 .cat-tx-edit{align-self:center;color:#8a9a96}
-@media(hover:hover){.cat-tx-row:hover .cat-tx-edit{color:#0f766e}}
+.cat-tx-row:hover .cat-tx-edit{color:#0f766e}
 .cat-tx-date{color:#6d7e7a}
 .cat-tx-desc{min-width:0;overflow-wrap:anywhere}
 .cat-tx-desc small{display:block;font-size:10px;color:#8a9a96}
@@ -215,28 +215,12 @@
 .type-switch button.selected{transition:background-color var(--t-base) ease,color var(--t-base) ease,box-shadow var(--t-base) ease}
 .nav-badge{animation:pop-in var(--t-base) var(--ease-out) backwards}
 .summary-card,.panel{transition:border-color var(--t-base) ease,box-shadow var(--t-base) ease}
-@media(hover:hover){.account-card:hover,.summary-card:not(.balance-card):hover{border-color:#d3e3de;box-shadow:0 4px 14px #193d3010}}
+.account-card:hover,.summary-card:not(.balance-card):hover{border-color:#d3e3de;box-shadow:0 4px 14px #193d3010}
 
 /* Menu samping di HP: geser mulus, latar gelap ikut memudar. */
 @media(max-width:720px){
-  /* Latar gelap = elemen sendiri (hanya animasi opacity, murah di HP) dan bisa diketuk untuk menutup menu.
-     Menu tertutup disembunyikan (visibility) setelah geser selesai, supaya tidak bisa difokus/dibaca screen reader. */
-  .sidebar{z-index:20;box-shadow:none;visibility:hidden;transition:transform var(--t-slow) var(--ease-out),visibility 0s linear var(--t-slow)}
-  .sidebar.open{box-shadow:none;visibility:visible;transition:transform var(--t-slow) var(--ease-out),visibility 0s}
-  .sidebar-scrim{display:block;position:fixed;inset:0;z-index:19;background:#102a2766;opacity:0;visibility:hidden;transition:opacity var(--t-slow) ease,visibility 0s linear var(--t-slow);-webkit-tap-highlight-color:transparent}
-  .sidebar-scrim.open{opacity:1;visibility:visible;transition:opacity var(--t-slow) ease,visibility 0s}
-  /* Dialog di HP: naik dari bawah, tanpa scale (teks tidak blur saat animasi). */
-  .modal-backdrop{align-items:end;padding:12px}
-  .modal{animation-name:sheet-up;border-radius:18px}
+  .sidebar{transition:transform var(--t-slow) var(--ease-out),box-shadow var(--t-slow) ease;will-change:transform}
 }
-/* di desktop tidak dipakai */
-.sidebar-scrim{display:none}
-@keyframes sheet-up{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
-
-/* Sentuhan: tanpa kedip abu-abu bawaan browser & tanpa jeda tap ganda. */
-button,a,label,select,.nav-item,.cat-tx-row{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-@media(pointer:coarse){.primary-button:active,.secondary-button:active,.icon-button:active,.text-button:active{transform:scale(.97)}}
-body.menu-open{overflow:hidden}
 
 /* Hormati preferensi "kurangi gerakan" di perangkat. */
 @media(prefers-reduced-motion:reduce){
