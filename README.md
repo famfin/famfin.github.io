@@ -17,7 +17,8 @@ Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di br
 - Hutang & piutang: catat hutang saya dan piutang saya, cicilan/pembayaran, sisa, dan jatuh tempo (lihat bagian Hutang & piutang)
 - Edit transaksi (jenis, nominal, tanggal, rekening, kategori, keterangan) dengan tombol Urungkan
 - Hapus lunak: transaksi yang dihapus masuk **Sampah** (tidak dihitung ke saldo), bisa diurungkan lewat notifikasi, dipulihkan, atau dihapus permanen
-- Export dan restore backup JSON (divalidasi penuh dengan Zod sebelum menyentuh database)
+- Export dan restore backup JSON (divalidasi penuh dengan Zod sebelum menyentuh database); restore menyimpan salinan otomatis data sebelumnya dan bisa diurungkan (lihat bagian Restore aman)
+- Cari dan filter transaksi (keterangan, kategori, rekening, nominal; jenis, rekening, kategori, rentang tanggal) dengan pagination 50 baris per halaman (lihat bagian Cari & filter transaksi)
 - Pengingat backup: banner muncul kalau data belum pernah di-backup atau backup terakhir sudah 7 hari atau lebih
 - Penyimpanan permanen (`navigator.storage.persist()`): diminta sekali setelah transaksi pertama disimpan, status dan tombol manual ada di halaman Backup & Restore
 - Seed rekening dan kategori awal
@@ -31,7 +32,7 @@ Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di br
 
 ## Periode keuangan (tanggal gajian)
 Backup & Restore > Periode keuangan. Pilih tanggal mulai 1-28; default 1 = bulan kalender biasa. Dengan tanggal 25, periode berjalan 25 Nov – 24 Des dan diberi nama sesuai bulan tempat ia **berakhir** (periode Desember). Dashboard, Anggaran, dan Laporan (ringkasan, tren, per kategori) semuanya ikut. Transaksi, saldo rekening, tagihan rutin, dan hutang tidak terpengaruh.
-- Pengaturan disimpan di localStorage perangkat (kunci `famfin_period_start_day`), **tidak ikut file backup**. Setelah restore di perangkat lain, atur ulang tanggalnya.
+- Pengaturan disimpan di localStorage perangkat (kunci `famfin_period_start_day`) **dan ikut file backup** (field opsional `settings.periodStartDay`). Restore memasangnya kembali; backup lama yang tidak membawanya tidak mengubah pengaturan yang sedang dipakai. App versi lama tetap bisa membuka backup baru (field itu diabaikan).
 - Anggaran yang dibuat sebelum tanggal diganti tetap tersimpan dengan kunci bulan yang sama, jadi sekarang berlaku untuk periode yang berakhir di bulan itu.
 
 ## Anggaran
@@ -94,6 +95,20 @@ Backup & Restore > Periode keuangan. Pilih tanggal mulai 1-28; default 1 = bulan
 - Hanya transaksi income/expense aktif yang dihitung. Transfer dan isi Sampah tidak masuk. Bulan memakai zona waktu lokal.
 - Perbandingan "Naik/Turun X% dibanding bulan lalu" hanya muncul untuk bulan yang sudah lewat, karena bulan berjalan belum selesai dan akan selalu tampak lebih kecil.
 
+## Cari & filter transaksi
+Halaman Transaksi punya kotak cari dan tombol **Filter**.
+- **Cari** (tidak peka huruf besar): keterangan, nama kategori, nama rekening asal atau tujuan. Kalau yang diketik angka (boleh `Rp` dan titik ribuan, mis. `Rp 75.000`), nominal ikut dicocokkan. Pencocokan nominal bersifat potongan angka: `75000` juga kena `1.750.000`.
+- **Filter:** jenis, rekening (cocok dengan rekening asal **atau** tujuan transfer), kategori (pilihan mengikuti jenis; terkunci untuk transfer), dan rentang tanggal inklusif di kedua ujung (tanggal lokal). Tombol "Bulan ini"/"Periode ini" mengisi rentang periode berjalan. Rentang terbalik menampilkan peringatan dan daftar kosong. Semua kriteria digabung (AND).
+- Saat filter aktif, ada ringkasan "Menampilkan X dari Y transaksi" dengan total masuk dan keluar hasil saring (transfer tidak dihitung).
+- **Pagination:** 50 baris pertama, lalu "Tampilkan 50 lagi". Mengubah filter kembali ke halaman pertama. Pagination hanya mengurangi baris yang digambar: data tetap dimuat penuh ke memori dan saldo tetap dihitung dari semua transaksi, jadi ini bukan perbaikan performa untuk puluhan ribu transaksi.
+- Filter tidak berlaku di tampilan Sampah, dan kembali kosong kalau pindah halaman.
+
+## Restore aman
+- Tiap restore (termasuk restore dari backup terenkripsi) menyimpan **satu salinan otomatis** data sebelumnya di tabel IndexedDB `snapshots` (database v6), dalam transaksi database yang sama dengan penggantian data: kalau restore gagal di tengah jalan, salinan dan data lama sama-sama tidak berubah. File rusak ditolak sebelum menyentuh apa pun dan tidak membuat salinan.
+- Setelah restore ada tombol **Urungkan restore** di notifikasi, dan **Pulihkan data sebelum restore** di kartu Restore (menampilkan waktu dan jumlah transaksi salinan). Memulihkan salinan juga menyimpan data yang sedang dipakai sebagai salinan baru, jadi bisa dibalik lagi (saling tukar).
+- Batasan: hanya satu tingkat (restore berikutnya menimpa salinan lama), tersimpan di browser yang sama dan ikut hilang kalau data situs dihapus, tidak ikut file backup, dan tidak terenkripsi (sama seperti data aslinya di perangkat).
+- Salinan memuat pengaturan periode juga, jadi Urungkan mengembalikan tanggal mulai periode sebelumnya.
+
 ## Edit transaksi
 - Transaksi di rekening yang sedang diarsipkan tidak bisa diedit (aktifkan rekeningnya dulu).
 - Mengubah jenis (misalnya expense jadi transfer) membuang field lama yang tidak relevan, jadi tidak ada `categoryId` sisa di transfer.
@@ -134,7 +149,7 @@ Folder hasil build ada di `dist/`. Folder ini dapat di-deploy ke static hosting.
 npm test          # sekali jalan
 npm run test:watch
 ```
-Vitest + jsdom + fake-indexeddb. Mencakup logika saldo, aturan rekening, pengingat backup, validasi backup, migrasi database v1 sampai v5, anggaran, laporan, tagihan rutin, tabungan, branding/kesiapan publish (termasuk gerbang `check:publish`), aturan CSS khusus HP, dan alur UI (form rekening, arsip, edit, hapus/urungkan/sampah, banner backup, persist, PWA, anggaran, laporan, tagihan, tabungan, hutang, sinkronisasi antar-tab).
+Vitest + jsdom + fake-indexeddb. Mencakup logika saldo, aturan rekening, pengingat backup, validasi backup, migrasi database v1 sampai v6, anggaran, laporan, tagihan rutin, tabungan, branding/kesiapan publish (termasuk gerbang `check:publish`), aturan CSS khusus HP, dan alur UI (form rekening, arsip, edit, hapus/urungkan/sampah, banner backup, persist, PWA, anggaran, laporan, tagihan, tabungan, hutang, sinkronisasi antar-tab).
 
 ## Checklist sebelum publish
 Jalankan `npm run check:publish` sebelum merilis. Skrip ini **gagal** selama ada yang belum siap (penanda `ISI-DULU` di kebijakan privasi, lisensi basi, ikon salah ukuran, isi `dist/` tidak lengkap) dan hanya memberi catatan untuk hal yang tidak bisa dicek otomatis.
@@ -163,7 +178,7 @@ Jalankan `npm run check:publish` sebelum merilis. Skrip ini **gagal** selama ada
 - Database berada di IndexedDB browser dan terpisah untuk setiap browser/profil/perangkat.
 - Menghapus data situs/browser dapat menghapus database. Lakukan backup JSON berkala.
 - Backup JSON secara bawaan tidak terenkripsi; isi password saat export untuk mengenkripsinya (lihat Keamanan). Simpan di lokasi yang aman.
-- Restore mengganti data yang ada. Selalu export backup terbaru sebelum restore.
+- Restore mengganti data yang ada. Selalu export backup terbaru sebelum restore. Salinan otomatis sebelum restore hanya cadangan darurat (satu tingkat, di browser yang sama), bukan pengganti backup.
 - `navigator.storage.persist()` hanyalah permintaan: keputusannya ada di browser dan bukan jaminan. Menghapus data situs secara manual tetap menghapus semuanya, jadi backup tetap wajib.
 - Waktu "backup terakhir" dicatat saat unduhan dipicu. Browser tidak bisa memastikan file benar-benar tersimpan di tempat yang aman. Waktu ini disimpan di localStorage perangkat (tidak ikut file backup).
 - Perilaku offline dan install PWA **belum diuji di browser sungguhan** pada rilis ini; yang sudah diverifikasi adalah isi build (manifest, precache, tidak ada request eksternal) dan logika UI. Uji manual: buka versi produksi, matikan jaringan, muat ulang.
