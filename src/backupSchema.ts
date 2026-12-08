@@ -107,7 +107,15 @@ const debtPaymentSchema = z.object({
 
 const headerSchema = z.object({ app: z.enum(ACCEPTED_APP_IDS), version: z.literal(BACKUP_VERSION) });
 
+// Pengaturan perangkat yang ikut dibawa backup. Opsional: backup lama tidak punya, dan app versi lama
+// mengabaikan field ini (zod membuang key yang tak dikenal), jadi file baru tetap bisa dibuka di versi lama.
+const settingsSchema = z.object({
+  periodStartDay: z.number().int().min(1).max(28).optional()
+});
+export type BackupSettings = z.infer<typeof settingsSchema>;
+
 const backupSchema = headerSchema.extend({
+  settings: settingsSchema.optional(),
   data: z.object({
     accounts: z.array(accountSchema),
     categories: z.array(categorySchema),
@@ -137,6 +145,11 @@ const hasDuplicates = (ids: string[]) => ids.length !== new Set(ids).size;
 
 /** Parse + validasi teks backup. Melempar Error berpesan jelas kalau ada yang salah. */
 export function parseBackup(text: string): BackupData {
+  return parseBackupFull(text).data;
+}
+
+/** Sama seperti parseBackup, tapi juga mengembalikan pengaturan perangkat (kosong untuk backup lama). */
+export function parseBackupFull(text: string): { data: BackupData; settings: BackupSettings } {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -220,5 +233,5 @@ export function parseBackup(text: string): BackupData {
     if (paid > principalById.get(debtId)!) throw new Error(`Total pembayaran hutang ${debtId} melebihi nominalnya.`);
   }
 
-  return result.data.data;
+  return { data: result.data.data, settings: result.data.settings ?? {} };
 }

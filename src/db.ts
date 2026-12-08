@@ -110,6 +110,15 @@ export interface DebtPayment {
   createdAt: Date;
 }
 
+/** Salinan otomatis data sebelum restore. Satu baris saja (id "last"); sengaja TIDAK ikut backup. */
+export interface RestoreSnapshot {
+  id: "last";
+  createdAt: Date;
+  /** Isi backup (JSON polos, format sama dengan file backup) */
+  json: string;
+  transactionCount: number;
+}
+
 class FinanceDB extends Dexie {
   accounts!: EntityTable<Account, "id">;
   categories!: EntityTable<Category, "id">;
@@ -119,6 +128,7 @@ class FinanceDB extends Dexie {
   savingsGoals!: EntityTable<SavingsGoal, "id">;
   debts!: EntityTable<Debt, "id">;
   debtPayments!: EntityTable<DebtPayment, "id">;
+  snapshots!: EntityTable<RestoreSnapshot, "id">;
 
   constructor() {
     // Nama database sengaja TIDAK diganti ke FamFin: mengubahnya akan membuat data pengguna yang sudah ada "hilang"
@@ -145,6 +155,10 @@ class FinanceDB extends Dexie {
     this.version(5).stores({
       debts: "id, direction, dueDate",
       debtPayments: "id, debtId, date"
+    });
+    // v6: salinan otomatis sebelum restore. Tabel lama tidak berubah.
+    this.version(6).stores({
+      snapshots: "id"
     });
   }
 }

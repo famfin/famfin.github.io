@@ -242,3 +242,21 @@ body.menu-open{overflow:hidden}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
 }
+
+/* ---------- Pencarian & filter transaksi ---------- */
+.tx-filter{padding:12px 14px;margin-bottom:10px}
+.tx-filter-main{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tx-search{flex:1 1 220px;display:flex;align-items:center;gap:8px;border:1px solid #dbe5e1;border-radius:9px;padding:0 11px;background:#fff;color:#8a9a96;transition:border-color var(--t-base) ease,box-shadow var(--t-base) ease}
+.tx-search:focus-within{border-color:#0f766e;box-shadow:0 0 0 3px #0f766e1f}
+.tx-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;padding:10px 0;font:inherit;font-size:13px;color:#1d2b28}
+.tx-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.tx-filter-grid .field{margin:0}
+.tx-filter-quick{display:flex;align-items:flex-end}
+.tx-filter .form-error{margin:10px 0 0}
+.tx-result{margin:0 2px 10px;font-size:12px;color:#5f716c}
+.tx-more{display:flex;justify-content:center;margin-top:12px}
+@media(max-width:720px){.tx-filter-grid{grid-template-columns:1fr 1fr}.tx-search input{font-size:16px}}
+
+/* ---------- Salinan otomatis sebelum restore ---------- */
+.snapshot-box{margin-top:14px;padding-top:12px;border-top:1px dashed #dbe5e1;display:grid;gap:10px}
+.snapshot-box .backup-hint{margin:0}

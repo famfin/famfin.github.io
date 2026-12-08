@@ -5,7 +5,7 @@ import {
   ShieldCheck, ShieldAlert, AlertTriangle, Trash2, PiggyBank, BarChart3, CalendarClock, Target, HandCoins, Tags
 } from "lucide-react";
 import { db, seedDatabase, formatRupiah, calculateBalances, type Account, type AccountType, type BudgetItem, type Category, type Debt, type DebtPayment, type RecurringRule, type SavingsGoal, type Transaction } from "./db";
-import { exportBackup, importBackup } from "./backup";
+import { exportBackup, importBackup, restoreSnapshot, getSnapshotInfo, type SnapshotInfo } from "./backup";
 import { PassphraseRequiredError, WrongPassphraseError, validatePassphrase } from "./backupCrypto";
 import { PinGate } from "./PinGate";
 import { PinSettings } from "./PinSettings";
@@ -17,7 +17,8 @@ import {
   getBackupEncryptPref, setBackupEncryptPref, getLastBackupAt, backupStatus, backupBannerText, describeLastBackup,
   checkPersisted, requestPersistence, hasAskedPersistence, markPersistenceAsked, type PersistStatus
 } from "./storage";
-import { Empty, TransactionRow, TransactionTable } from "./components";
+import { Empty, TransactionRow } from "./components";
+import { TransactionsPage } from "./TransactionsPage";
 import { BudgetPage } from "./BudgetPage";
 import { CategoryPage } from "./CategoryPage";
 import { CATEGORY_TYPES, CATEGORY_TYPE_LABEL, MAX_CATEGORY_NAME, parseCategoryInput, sortCategories, selectableCategories, categoryUsage, usageOf, archiveBlocker as categoryArchiveBlocker, deleteBlocker as categoryDeleteBlocker, type CategoryType } from "./categoryRules";
@@ -69,6 +70,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const [pendingRestore, setPendingRestore] = useState<File | null>(null);
   const [restorePass, setRestorePass] = useState("");
   const [restoreError, setRestoreError] = useState("");
+  const [snapshot, setSnapshot] = useState<SnapshotInfo | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [debtPayments, setDebtPayments] = useState<DebtPayment[]>([]);
   const [debtForm, setDebtForm] = useState<DebtForm | null>(null);
@@ -139,6 +141,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     setGoals(sg);
     setDebts(dd);
     setDebtPayments(dp);
+    setSnapshot(await getSnapshotInfo());
     const active = a.filter(x => x.isActive);
     setForm(f => ({ ...f, accountId: active.some(x => x.id === f.accountId) ? f.accountId : active[0]?.id || "" }));
   }
@@ -752,13 +755,39 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     await doExport();
   }
 
+  /** Setelah data diganti (restore / urungkan): sinkronkan pengaturan periode yang mungkin ikut berubah, lalu muat ulang. */
+  async function afterRestore(message: string, dayBefore: number) {
+    // dayBefore dibaca tepat sebelum operasi, bukan dari state: aksi "Urungkan" menyimpan closure lama.
+    const day = getPeriodStartDay();
+    setPeriodStartDayState(day);
+    if (day !== dayBefore) {
+      const now = monthKeyLocal(new Date());
+      setBudgetMonth(now);
+      setReportMonth(now);
+    }
+    await refresh();
+    flash(message, { label: "Urungkan restore", run: undoRestore });
+  }
+
+  /** Kembali ke data sebelum restore terakhir. Bisa dibalik lagi karena data sekarang disimpan sebagai salinan baru. */
+  async function undoRestore() {
+    const dayBefore = getPeriodStartDay();
+    try {
+      await restoreSnapshot();
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Gagal memulihkan salinan.");
+      return;
+    }
+    await afterRestore("Data dikembalikan ke kondisi sebelum restore.", dayBefore);
+  }
+
   async function restore(file?: File) {
     if (!file) return;
-    if (!confirm("Restore akan mengganti seluruh data saat ini. Pastikan sudah membuat backup. Lanjutkan?")) return;
+    if (!confirm("Restore akan mengganti seluruh data saat ini. Salinan data sekarang disimpan otomatis dan bisa dipulihkan lewat \"Urungkan restore\", tapi itu bukan pengganti backup. Lanjutkan?")) return;
+    const dayBefore = getPeriodStartDay();
     try {
       await importBackup(file);
-      await refresh();
-      flash("Backup berhasil dipulihkan.");
+      await afterRestore("Backup berhasil dipulihkan.", dayBefore);
     } catch (err) {
       if (err instanceof PassphraseRequiredError) { setRestorePass(""); setRestoreError(""); setPendingRestore(file); return; }
       flash(err instanceof Error ? err.message : "Gagal membaca backup.");
@@ -768,6 +797,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   async function submitRestorePassphrase(e: React.FormEvent) {
     e.preventDefault();
     if (!pendingRestore) return;
+    const dayBefore = getPeriodStartDay();
     try {
       await importBackup(pendingRestore, restorePass);
     } catch (err) {
@@ -775,8 +805,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
       return;
     }
     setPendingRestore(null); setRestorePass("");
-    await refresh();
-    flash("Backup berhasil dipulihkan.");
+    await afterRestore("Backup berhasil dipulihkan.", dayBefore);
   }
 
   async function enablePersistence() {
@@ -901,30 +930,22 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         )}
 
         {page === "transactions" && (
-          <section className="content">
-            <div className="section-heading">
-              <div>
-                <h2>{showTrash ? "Sampah transaksi" : "Semua transaksi"}</h2>
-                <p>{showTrash ? "Tidak dihitung ke saldo. Pulihkan atau hapus permanen." : "Pemasukan, pengeluaran, dan transfer."}</p>
-              </div>
-              <div className="heading-actions">
-                {showTrash ? (
-                  <>
-                    <button className="secondary-button" onClick={() => setShowTrash(false)}>Kembali</button>
-                    <button className="secondary-button" disabled={trash.length === 0} onClick={emptyTrash}><Trash2 size={15} /> Kosongkan sampah</button>
-                  </>
-                ) : (
-                  <>
-                    <button className="secondary-button" onClick={() => setShowTrash(true)}><Trash2 size={15} /> Sampah ({trash.length})</button>
-                    <button className="primary-button" onClick={() => setShowForm(true)}><Plus size={17} /> Tambah</button>
-                  </>
-                )}
-              </div>
-            </div>
-            {showTrash
-              ? <TransactionTable mode="trash" txs={trash} accounts={accounts} categories={categories} emptyText="Sampah kosong." onRestore={restoreTransaction} onPurge={purgeTransaction} />
-              : <TransactionTable mode="live" txs={live} accounts={accounts} categories={categories} emptyText="Belum ada transaksi." onEdit={openEdit} onDelete={deleteTransaction} />}
-          </section>
+          <TransactionsPage
+            live={live}
+            trash={trash}
+            accounts={accounts}
+            categories={categories}
+            showTrash={showTrash}
+            periodKey={monthKey}
+            periodLabel={periodStartDay > 1 ? "Periode ini" : "Bulan ini"}
+            onShowTrash={setShowTrash}
+            onAdd={() => setShowForm(true)}
+            onEdit={openEdit}
+            onDelete={deleteTransaction}
+            onRestore={restoreTransaction}
+            onPurge={purgeTransaction}
+            onEmptyTrash={emptyTrash}
+          />
         )}
 
         {page === "budgets" && (
@@ -1076,8 +1097,22 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
               <div className="panel backup-card">
                 <div className="backup-icon blue"><Upload /></div>
                 <h3>Restore backup</h3>
-                <p>Pulihkan dari file backup. Data saat ini akan diganti.</p>
+                <p>Pulihkan dari file backup. Data saat ini akan diganti, termasuk tanggal mulai periode kalau backup membawanya.</p>
                 <label className="secondary-button"><Upload size={17} /> Pilih file backup<input type="file" accept="application/json,.json" hidden onChange={e => { restore(e.target.files?.[0]); e.target.value = ""; }} /></label>
+                {snapshot && (
+                  <div className="snapshot-box">
+                    <p className="backup-hint">
+                      Salinan otomatis sebelum restore terakhir: {new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(snapshot.createdAt)} · {snapshot.transactionCount} transaksi.
+                      Hanya satu salinan, tersimpan di browser ini, dan hilang kalau data situs dihapus.
+                    </p>
+                    <button
+                      className="secondary-button"
+                      onClick={() => { if (confirm("Data sekarang akan diganti dengan salinan sebelum restore. Data sekarang disimpan sebagai salinan baru. Lanjutkan?")) void undoRestore(); }}
+                    >
+                      Pulihkan data sebelum restore
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
