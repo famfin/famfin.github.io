@@ -1,4 +1,4 @@
-# FamFin
+# FamFin App
 
 FamFin — catatan keuangan keluarga yang simpel, privat, dan gratis. Semua data tersimpan di perangkat kamu sendiri. Tanpa daftar akun, tanpa internet, tanpa server.
 
