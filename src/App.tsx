@@ -1,24 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  LayoutDashboard, ArrowLeftRight, Wallet, Settings, Download, Upload, Plus,
-  TrendingUp, TrendingDown, Menu, X, RefreshCw, Pencil, Archive, ArchiveRestore,
-  ShieldCheck, ShieldAlert, AlertTriangle, Trash2, PiggyBank, BarChart3, CalendarClock, Target, HandCoins, Tags
+  LayoutDashboard, ArrowLeftRight, Wallet, Settings, Download, Plus, Menu, X, RefreshCw, AlertTriangle, PiggyBank, BarChart3, CalendarClock, Target, HandCoins, Tags
 } from "lucide-react";
 import { db, seedDatabase, formatRupiah, calculateBalances, type Account, type AccountType, type BudgetItem, type Category, type Debt, type DebtPayment, type RecurringRule, type SavingsGoal, type Transaction } from "./db";
 import { exportBackup, importBackup, restoreSnapshot, getSnapshotInfo, type SnapshotInfo } from "./backup";
 import { PassphraseRequiredError, WrongPassphraseError, validatePassphrase } from "./backupCrypto";
 import { PinGate } from "./PinGate";
-import { PinSettings } from "./PinSettings";
-import { PeriodSettings } from "./PeriodSettings";
 import { todayLocal, monthKeyLocal, dateInputValue, getPeriodStartDay, setPeriodStartDay } from "./dateUtils";
 import { parseTransactionInput, buildTransaction, type TransactionFormValues } from "./transactionRules";
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABEL, parseAccountInput, archiveBlocker, restoreBlocker } from "./accountRules";
 import {
-  getBackupEncryptPref, setBackupEncryptPref, getLastBackupAt, backupStatus, backupBannerText, describeLastBackup,
+  getBackupEncryptPref, setBackupEncryptPref, getLastBackupAt, backupStatus, backupBannerText,
   checkPersisted, requestPersistence, hasAskedPersistence, markPersistenceAsked, type PersistStatus
 } from "./storage";
-import { Empty, TransactionRow } from "./components";
 import { TransactionsPage } from "./TransactionsPage";
+import { DashboardPage } from "./DashboardPage";
+import { AccountsPage } from "./AccountsPage";
+import { ModalForm } from "./ModalForm";
+import { BackupPage } from "./BackupPage";
 import { BudgetPage } from "./BudgetPage";
 import { CategoryPage } from "./CategoryPage";
 import { CATEGORY_TYPES, CATEGORY_TYPE_LABEL, MAX_CATEGORY_NAME, parseCategoryInput, sortCategories, selectableCategories, categoryUsage, usageOf, archiveBlocker as categoryArchiveBlocker, deleteBlocker as categoryDeleteBlocker, type CategoryType } from "./categoryRules";
@@ -31,12 +30,12 @@ import { DIRECTIONS, DIRECTION_LABEL, MAX_NOTE, MAX_PERSON, debtProgress, debtTo
 import { saveDebt, addPayment, removePayment, restorePayment, deleteDebt, restoreDebt } from "./debtActions";
 import { NEW_ACCOUNT, freeAccounts, parseGoalInput, type GoalFormValues } from "./savingsRules";
 import { createGoal, updateGoal, markGoalDone, reopenGoal, deleteGoal, restoreGoal } from "./savingsActions";
-import { upcomingBills, describeDue, parseRuleInput, FREQUENCIES, FREQUENCY_LABEL, type RuleFormValues } from "./recurringRules";
+import { upcomingBills, parseRuleInput, FREQUENCIES, FREQUENCY_LABEL, type RuleFormValues } from "./recurringRules";
 import { payBill, undoPay, skipBill, undoSkip, saveRule, setRuleActive, type PayResult } from "./recurringActions";
 import { monthTotals, buildTrend, compareCategories, periodPace } from "./reportRules";
 import { buildPeriodCsv, downloadCsv } from "./reportCsv";
-import { APP_NAME, SHORT_TAGLINE, TAGLINE, OFFLINE_NOTE } from "./brand";
-import { summarizeBudget, shiftMonth, monthLabel, parseLimit, type BudgetRow } from "./budgetRules";
+import { APP_NAME, SHORT_TAGLINE } from "./brand";
+import { summarizeBudget, budgetAlerts, shiftMonth, monthLabel, parseLimit, type BudgetRow } from "./budgetRules";
 import { PWA_OFFLINE_READY, PWA_NEED_REFRESH, type PwaRefreshDetail } from "./pwa-events";
 
 type Page = "dashboard" | "transactions" | "budgets" | "categories" | "bills" | "savings" | "debts" | "reports" | "accounts" | "backup";
@@ -112,6 +111,11 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const [categoryError, setCategoryError] = useState("");
 
   const flash = (text: string, action?: Notice["action"]) => setNotice({ text, action });
+  /** Dari Dashboard ke Anggaran: buka periode berjalan (yang dipakai peringatan), bukan bulan lama yang tersisa di state. */
+  function navigateFromDashboard(target: "bills" | "accounts" | "transactions" | "budgets") {
+    if (target === "budgets") setBudgetMonth(monthKey);
+    setPage(target);
+  }
   function changePeriodStartDay(day: number) {
     if (!setPeriodStartDay(day)) return;
     setPeriodStartDayState(day);
@@ -201,6 +205,11 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
 
   const monthKey = monthKeyLocal(new Date());
   const budgetSummary = useMemo(() => summarizeBudget(budgetMonth, budgetItems, categories, live), [budgetMonth, budgetItems, categories, live, periodStartDay]);
+  // Dashboard selalu menunjukkan periode berjalan, terlepas dari bulan yang sedang dibuka di halaman Anggaran.
+  const dashboardBudgetAlerts = useMemo(
+    () => budgetAlerts(summarizeBudget(monthKey, budgetItems, categories, live)),
+    [monthKey, budgetItems, categories, live, periodStartDay]
+  );
   const todayKey = todayLocal();
   const upcoming = useMemo(() => upcomingBills(rules, todayKey), [rules, todayKey]);
   const payingRule = payingRuleId ? rules.find(r => r.id === payingRuleId) : undefined;
@@ -885,48 +894,20 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         )}
 
         {page === "dashboard" && (
-          <section className="content">
-            <div className="welcome-row">
-              <div><h2>Ringkasan keuangan</h2><p>Kondisi keuanganmu sekilas.</p></div>
-              <span className="date-chip">{new Intl.DateTimeFormat("id-ID", { dateStyle: "long" }).format(new Date())}</span>
-            </div>
-            <div className="summary-grid">
-              <div className="summary-card balance-card"><div className="card-top"><span>Total saldo</span><Wallet size={19} /></div><strong>{money(totalBalance)}</strong><small>Gabungan rekening aktif</small></div>
-              <div className="summary-card"><div className="card-top"><span>Pemasukan {periodWord}</span><span className="metric-icon income"><TrendingUp size={18} /></span></div><strong>{money(income)}</strong><small className="positive">Uang masuk</small></div>
-              <div className="summary-card"><div className="card-top"><span>Pengeluaran {periodWord}</span><span className="metric-icon expense"><TrendingDown size={18} /></span></div><strong>{money(expense)}</strong><small className="negative">Uang keluar</small></div>
-              <div className="summary-card"><div className="card-top"><span>Selisih {periodWord}</span><span className="metric-icon neutral"><ArrowLeftRight size={18} /></span></div><strong>{money(income - expense)}</strong><small>Net cash flow</small></div>
-            </div>
-            {upcoming.length > 0 && (
-              <div className="panel upcoming">
-                <div className="panel-heading"><div><h3>Tagihan mendatang</h3><p>Terlambat atau jatuh tempo dalam 7 hari</p></div><button className="text-button" onClick={() => setPage("bills")}>Lihat semua</button></div>
-                {upcoming.slice(0, 5).map(({ rule, status }) => (
-                  <div className="account-row" key={rule.id}>
-                    <div className="account-info"><strong>{rule.name}</strong><small className={status.state === "overdue" ? "negative" : ""}>{describeDue(status)} · {formatDateKey(rule.nextDueDate)}</small></div>
-                    <b>{money(rule.amount)}</b>
-                    <button className="primary-button small" aria-label={`Bayar ${rule.name}`} onClick={() => openPay(rule)}>Bayar</button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="two-column">
-              <div className="panel">
-                <div className="panel-heading"><div><h3>Saldo rekening</h3><p>Saldo tiap rekening</p></div><button className="text-button" onClick={() => setPage("accounts")}>Lihat semua</button></div>
-                {activeBalances.length === 0 ? <Empty text="Belum ada rekening aktif." /> : activeBalances.map(a => (
-                  <div className="account-row" key={a.id}>
-                    <div className="account-avatar"><Wallet size={18} /></div>
-                    <div className="account-info"><strong>{a.name}</strong><small>{ACCOUNT_TYPE_LABEL[a.type]}</small></div>
-                    <b>{money(a.balance)}</b>
-                  </div>
-                ))}
-              </div>
-              <div className="panel">
-                <div className="panel-heading"><div><h3>Transaksi terbaru</h3><p>Aktivitas keuangan terakhir</p></div><button className="text-button" onClick={() => setPage("transactions")}>Lihat semua</button></div>
-                {live.length === 0
-                  ? <Empty text="Belum ada transaksi. Mulai catat pemasukan atau pengeluaran." />
-                  : live.slice(0, 5).map(t => <TransactionRow key={t.id} tx={t} accounts={accounts} categories={categories} />)}
-              </div>
-            </div>
-          </section>
+          <DashboardPage
+            totalBalance={totalBalance}
+            income={income}
+            expense={expense}
+            periodWord={periodWord}
+            activeBalances={activeBalances}
+            upcoming={upcoming}
+            alerts={dashboardBudgetAlerts}
+            live={live}
+            accounts={accounts}
+            categories={categories}
+            onNavigate={navigateFromDashboard}
+            onPay={openPay}
+          />
         )}
 
         {page === "transactions" && (
@@ -1039,130 +1020,38 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         )}
 
         {page === "accounts" && (
-          <section className="content">
-            <div className="section-heading">
-              <div><h2>Rekening & dompet</h2><p>Tempat kamu menyimpan uang.</p></div>
-              <button className="primary-button" onClick={() => openAccountForm(EMPTY_ACCOUNT_FORM)}><Plus size={17} /> Tambah rekening</button>
-            </div>
-            <div className="account-grid">
-              {activeBalances.map(a => (
-                <div className="panel account-card" key={a.id}>
-                  <div className="account-avatar large"><Wallet /></div>
-                  <span className="muted">{ACCOUNT_TYPE_LABEL[a.type]}</span>
-                  <h3>{a.name}</h3>
-                  <strong>{money(a.balance)}</strong>
-                  <small>Saldo saat ini</small>
-                  <div className="muted small-text">Saldo awal: {money(a.initialBalance)}</div>
-                  <div className="card-actions">
-                    <button className="secondary-button small" onClick={() => openAccountForm({ id: a.id, name: a.name, type: a.type, initialBalance: String(a.initialBalance) })}><Pencil size={13} /> Edit</button>
-                    <button className="secondary-button small" onClick={() => archiveAccount(a)}><Archive size={13} /> Arsipkan</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            {archivedBalances.length > 0 && (
-              <>
-                <h3 className="section-sub">Rekening diarsipkan ({archivedBalances.length})</h3>
-                <div className="account-grid">
-                  {archivedBalances.map(a => (
-                    <div className="panel account-card archived" key={a.id}>
-                      <span className="muted">{ACCOUNT_TYPE_LABEL[a.type]} · diarsipkan</span>
-                      <h3>{a.name}</h3>
-                      <small>Riwayat transaksinya tetap tersimpan.</small>
-                      <div className="card-actions">
-                        <button className="secondary-button small" onClick={() => unarchiveAccount(a.id)}><ArchiveRestore size={13} /> Aktifkan kembali</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
+          <AccountsPage
+            activeBalances={activeBalances}
+            archivedBalances={archivedBalances}
+            onAdd={() => openAccountForm(EMPTY_ACCOUNT_FORM)}
+            onEdit={a => openAccountForm({ id: a.id, name: a.name, type: a.type, initialBalance: String(a.initialBalance) })}
+            onArchive={archiveAccount}
+            onUnarchive={unarchiveAccount}
+          />
         )}
 
         {page === "backup" && (
-          <section className="content">
-            <div className="section-heading"><div><h2>Backup & restore</h2><p>Amankan salinan datamu.</p></div></div>
-            <div className="backup-grid">
-              <div className="panel backup-card">
-                <div className="backup-icon"><Download /></div>
-                <h3>Export backup</h3>
-                <p>Unduh semua datamu dalam satu file JSON.</p>
-                <label className="field"><span>Password backup (opsional)</span><input type="password" autoComplete="new-password" maxLength={200} placeholder="Kosongkan untuk backup biasa" value={backupPass} onChange={e => setBackupPass(e.target.value)} /></label>
-                {backupPass !== "" && <label className="field"><span>Ulangi password</span><input type="password" autoComplete="new-password" maxLength={200} value={backupPass2} onChange={e => setBackupPass2(e.target.value)} /></label>}
-                {exportError && <div className="form-error" role="alert">{exportError}</div>}
-                <p className="backup-hint">Dengan password, file dienkripsi (AES-256). Lupa password = file tak bisa dipulihkan. Pakai password beda dari PIN, min. 8 karakter.</p>
-                <button className="primary-button" onClick={doExport}><Download size={17} /> Download backup</button>
-              </div>
-              <div className="panel backup-card">
-                <div className="backup-icon blue"><Upload /></div>
-                <h3>Restore backup</h3>
-                <p>Pulihkan dari file backup. Data saat ini akan diganti, termasuk tanggal mulai periode kalau backup membawanya.</p>
-                <label className="secondary-button"><Upload size={17} /> Pilih file backup<input type="file" accept="application/json,.json" hidden onChange={e => { restore(e.target.files?.[0]); e.target.value = ""; }} /></label>
-                {snapshot && (
-                  <div className="snapshot-box">
-                    <p className="backup-hint">
-                      Salinan otomatis sebelum restore terakhir: {new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(snapshot.createdAt)} · {snapshot.transactionCount} transaksi.
-                      Hanya satu salinan, tersimpan di browser ini, dan hilang kalau data situs dihapus.
-                    </p>
-                    <button
-                      className="secondary-button"
-                      onClick={() => { if (confirm("Data sekarang akan diganti dengan salinan sebelum restore. Data sekarang disimpan sebagai salinan baru. Lanjutkan?")) void undoRestore(); }}
-                    >
-                      Pulihkan data sebelum restore
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="panel protection">
-              <div className="panel-heading"><div><h3>Perlindungan data</h3><p>Status backup & penyimpanan</p></div></div>
-              <div className="status-row">
-                <div className={`status-icon ${bStatus.level === "ok" ? "ok" : "warn"}`}>{bStatus.level === "ok" ? <ShieldCheck size={18} /> : <ShieldAlert size={18} />}</div>
-                <div className="status-text">
-                  <strong>Backup terakhir</strong>
-                  <small>{describeLastBackup(lastBackup)}</small>
-                  <small>Dicatat saat file diunduh. Pastikan file benar-benar tersimpan di tempat yang aman.</small>
-                </div>
-              </div>
-              <div className="status-row">
-                <div className={`status-icon ${persist === "granted" ? "ok" : "warn"}`}>{persist === "granted" ? <ShieldCheck size={18} /> : <ShieldAlert size={18} />}</div>
-                <div className="status-text">
-                  <strong>Penyimpanan permanen</strong>
-                  <small>
-                    {persist === "granted" && "Aktif. Browser tidak akan menghapus data situs ini secara otomatis saat penyimpanan menipis."}
-                    {persist === "not-granted" && "Belum aktif. Browser boleh menghapus data situs ini kalau penyimpanan perangkat menipis."}
-                    {persist === "unsupported" && "Tidak didukung browser ini. Andalkan backup berkala."}
-                  </small>
-                  <small>Ini bukan jaminan: menghapus data situs secara manual tetap menghapus semuanya.</small>
-                </div>
-                {persist === "not-granted" && <button className="secondary-button small" onClick={enablePersistence}>Aktifkan</button>}
-              </div>
-            </div>
-
-            <PeriodSettings startDay={periodStartDay} currentKey={monthKey} onChange={changePeriodStartDay} />
-
-            <PinSettings flash={flash} />
-
-            <div className="panel about">
-              <h3>Tentang {APP_NAME}</h3>
-              <p>{TAGLINE}</p>
-              <p className="muted small-text">{OFFLINE_NOTE}</p>
-              <p className="muted small-text">
-                Versi {__APP_VERSION__} · <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener noreferrer">Kebijakan privasi</a> · <a href={`${import.meta.env.BASE_URL}THIRD_PARTY_NOTICES.txt`} target="_blank" rel="noopener noreferrer">Lisensi pihak ketiga</a>
-              </p>
-            </div>
-
-            <div className="privacy-note">
-              <RefreshCw size={18} />
-              <div>
-                <strong>Data tersimpan secara lokal</strong>
-                <p>Data disimpan di browser perangkat ini. Backup berkala ke tempat aman.</p>
-              </div>
-            </div>
-          </section>
+          <BackupPage
+            backupPass={backupPass}
+            setBackupPass={setBackupPass}
+            backupPass2={backupPass2}
+            setBackupPass2={setBackupPass2}
+            exportError={exportError}
+            onExport={doExport}
+            onRestore={restore}
+            snapshot={snapshot}
+            onUndoRestore={undoRestore}
+            bStatus={bStatus}
+            lastBackup={lastBackup}
+            persist={persist}
+            onEnablePersistence={enablePersistence}
+            periodStartDay={periodStartDay}
+            monthKey={monthKey}
+            onChangePeriodStartDay={changePeriodStartDay}
+            flash={flash}
+          />
         )}
+
       </main>
 
       {showForm && (
@@ -1218,75 +1107,66 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
       )}
 
       {goalForm && (
-        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setGoalForm(null); }}>
-          <form className="modal" onSubmit={submitGoal} aria-label={goalForm.id ? "Ubah target" : "Tambah target"}>
-            <div className="modal-header">
-              <div><h2>{goalForm.id ? "Ubah target" : "Tambah target"}</h2><p>Progres dari saldo rekening terhubung.</p></div>
-              <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setGoalForm(null)}><X /></button>
-            </div>
-            {goalError && <div className="form-error" role="alert">{goalError}</div>}
-            <label className="field"><span>Nama target</span><input autoFocus maxLength={40} placeholder="Contoh: Dana darurat" value={goalForm.name} onChange={e => setGoalForm(f => f && ({ ...f, name: e.target.value }))} /></label>
-            <label className="field"><span>Target (Rp)</span><input type="number" min="1" step="1" placeholder="Contoh: 10000000" value={goalForm.targetAmount} onChange={e => setGoalForm(f => f && ({ ...f, targetAmount: e.target.value }))} /></label>
-            <label className="field"><span>Rekening tabungan</span>
-              <select value={goalForm.accountId} onChange={e => setGoalForm(f => f && ({ ...f, accountId: e.target.value }))}>
-                <option value={NEW_ACCOUNT}>+ Buat rekening baru untuk target ini</option>
-                {freeAccounts(accounts, goals, goalForm.id).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-            </label>
-            <p className="muted small-text">Satu rekening per target; saldonya dihitung sebagai tabungan.</p>
-            <label className="field"><span>Tanggal target (opsional)</span><input type="date" value={goalForm.targetDate} onChange={e => setGoalForm(f => f && ({ ...f, targetDate: e.target.value }))} /></label>
-            <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => setGoalForm(null)}>Batal</button>
-              <button className="primary-button" type="submit">{goalForm.id ? "Simpan perubahan" : "Tambah target"}</button>
-            </div>
-          </form>
-        </div>
+        <ModalForm
+          label={goalForm.id ? "Ubah target" : "Tambah target"}
+          title={goalForm.id ? "Ubah target" : "Tambah target"}
+          subtitle={<>Progres dari saldo rekening terhubung.</>}
+          error={goalError}
+          submitLabel={goalForm.id ? "Simpan perubahan" : "Tambah target"}
+          onSubmit={submitGoal}
+          onClose={() => setGoalForm(null)}
+        >
+          <label className="field"><span>Nama target</span><input autoFocus maxLength={40} placeholder="Contoh: Dana darurat" value={goalForm.name} onChange={e => setGoalForm(f => f && ({ ...f, name: e.target.value }))} /></label>
+          <label className="field"><span>Target (Rp)</span><input type="number" min="1" step="1" placeholder="Contoh: 10000000" value={goalForm.targetAmount} onChange={e => setGoalForm(f => f && ({ ...f, targetAmount: e.target.value }))} /></label>
+          <label className="field"><span>Rekening tabungan</span>
+            <select value={goalForm.accountId} onChange={e => setGoalForm(f => f && ({ ...f, accountId: e.target.value }))}>
+              <option value={NEW_ACCOUNT}>+ Buat rekening baru untuk target ini</option>
+              {freeAccounts(accounts, goals, goalForm.id).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          <p className="muted small-text">Satu rekening per target; saldonya dihitung sebagai tabungan.</p>
+          <label className="field"><span>Tanggal target (opsional)</span><input type="date" value={goalForm.targetDate} onChange={e => setGoalForm(f => f && ({ ...f, targetDate: e.target.value }))} /></label>
+        </ModalForm>
       )}
 
       {pendingRestore && (
-        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setPendingRestore(null); }}>
-          <form className="modal" onSubmit={submitRestorePassphrase} aria-label="Password backup">
-            <div className="modal-header">
-              <div><h2>Backup terenkripsi</h2><p>Masukkan password saat backup dibuat.</p></div>
-              <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setPendingRestore(null)}><X /></button>
-            </div>
-            {restoreError && <div className="form-error" role="alert">{restoreError}</div>}
-            <label className="field"><span>Password backup</span><input autoFocus type="password" autoComplete="off" value={restorePass} onChange={e => setRestorePass(e.target.value)} /></label>
-            <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => setPendingRestore(null)}>Batal</button>
-              <button className="primary-button" type="submit">Pulihkan</button>
-            </div>
-          </form>
-        </div>
+        <ModalForm
+          label="Password backup"
+          title={<>Backup terenkripsi</>}
+          subtitle={<>Masukkan password saat backup dibuat.</>}
+          error={restoreError}
+          submitLabel={<>Pulihkan</>}
+          onSubmit={submitRestorePassphrase}
+          onClose={() => setPendingRestore(null)}
+        >
+          <label className="field"><span>Password backup</span><input autoFocus type="password" autoComplete="off" value={restorePass} onChange={e => setRestorePass(e.target.value)} /></label>
+        </ModalForm>
       )}
 
       {debtForm && (
-        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setDebtForm(null); }}>
-          <form className="modal" onSubmit={submitDebt} aria-label={debtForm.id ? "Ubah hutang" : "Catat hutang"}>
-            <div className="modal-header">
-              <div><h2>{debtForm.id ? "Ubah catatan" : "Catat hutang"}</h2><p>Tidak mengubah saldo rekening.</p></div>
-              <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setDebtForm(null)}><X /></button>
+        <ModalForm
+          label={debtForm.id ? "Ubah hutang" : "Catat hutang"}
+          title={debtForm.id ? "Ubah catatan" : "Catat hutang"}
+          subtitle={<>Tidak mengubah saldo rekening.</>}
+          error={debtError}
+          submitLabel={debtForm.id ? "Simpan perubahan" : "Simpan catatan"}
+          onSubmit={submitDebt}
+          onClose={() => setDebtForm(null)}
+        >
+          <div className="field">
+            <span>Jenis</span>
+            <div className="type-switch" role="group" aria-label="Jenis catatan">
+              {DIRECTIONS.map(dir => (
+                <button type="button" key={dir} disabled={!!debtForm.id} aria-pressed={debtForm.direction === dir} className={debtForm.direction === dir ? "selected" : ""} onClick={() => setDebtForm(f => f && ({ ...f, direction: dir }))}>{DIRECTION_LABEL[dir]}</button>
+              ))}
             </div>
-            {debtError && <div className="form-error" role="alert">{debtError}</div>}
-            <div className="field">
-              <span>Jenis</span>
-              <div className="type-switch" role="group" aria-label="Jenis catatan">
-                {DIRECTIONS.map(dir => (
-                  <button type="button" key={dir} disabled={!!debtForm.id} aria-pressed={debtForm.direction === dir} className={debtForm.direction === dir ? "selected" : ""} onClick={() => setDebtForm(f => f && ({ ...f, direction: dir }))}>{DIRECTION_LABEL[dir]}</button>
-                ))}
-              </div>
-            </div>
-            <label className="field"><span>{debtForm.direction === "owe" ? "Berhutang ke siapa" : "Siapa yang berhutang"}</span><input autoFocus maxLength={MAX_PERSON} placeholder="Contoh: Budi" value={debtForm.person} onChange={e => setDebtForm(f => f && ({ ...f, person: e.target.value }))} /></label>
-            <label className="field"><span>Nominal (Rp)</span><input type="number" min="1" step="1" placeholder="Contoh: 2000000" value={debtForm.amount} onChange={e => setDebtForm(f => f && ({ ...f, amount: e.target.value }))} /></label>
-            <label className="field"><span>Tanggal mulai</span><input required type="date" value={debtForm.startDate} onChange={e => setDebtForm(f => f && ({ ...f, startDate: e.target.value }))} /></label>
-            <label className="field"><span>Jatuh tempo (opsional)</span><input type="date" value={debtForm.dueDate} onChange={e => setDebtForm(f => f && ({ ...f, dueDate: e.target.value }))} /></label>
-            <label className="field"><span>Catatan (opsional)</span><input maxLength={MAX_NOTE} placeholder="Contoh: Pinjaman modal usaha" value={debtForm.note} onChange={e => setDebtForm(f => f && ({ ...f, note: e.target.value }))} /></label>
-            <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => setDebtForm(null)}>Batal</button>
-              <button className="primary-button" type="submit">{debtForm.id ? "Simpan perubahan" : "Simpan catatan"}</button>
-            </div>
-          </form>
-        </div>
+          </div>
+          <label className="field"><span>{debtForm.direction === "owe" ? "Berhutang ke siapa" : "Siapa yang berhutang"}</span><input autoFocus maxLength={MAX_PERSON} placeholder="Contoh: Budi" value={debtForm.person} onChange={e => setDebtForm(f => f && ({ ...f, person: e.target.value }))} /></label>
+          <label className="field"><span>Nominal (Rp)</span><input type="number" min="1" step="1" placeholder="Contoh: 2000000" value={debtForm.amount} onChange={e => setDebtForm(f => f && ({ ...f, amount: e.target.value }))} /></label>
+          <label className="field"><span>Tanggal mulai</span><input required type="date" value={debtForm.startDate} onChange={e => setDebtForm(f => f && ({ ...f, startDate: e.target.value }))} /></label>
+          <label className="field"><span>Jatuh tempo (opsional)</span><input type="date" value={debtForm.dueDate} onChange={e => setDebtForm(f => f && ({ ...f, dueDate: e.target.value }))} /></label>
+          <label className="field"><span>Catatan (opsional)</span><input maxLength={MAX_NOTE} placeholder="Contoh: Pinjaman modal usaha" value={debtForm.note} onChange={e => setDebtForm(f => f && ({ ...f, note: e.target.value }))} /></label>
+        </ModalForm>
       )}
 
       {payForm && payingDebt && (
@@ -1312,112 +1192,100 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
       )}
 
       {ruleForm && (
-        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setRuleForm(null); }}>
-          <form className="modal" onSubmit={submitRule} aria-label={ruleForm.id ? "Ubah tagihan" : "Tambah tagihan"}>
-            <div className="modal-header">
-              <div><h2>{ruleForm.id ? "Ubah tagihan" : "Tambah tagihan"}</h2><p>Saldo baru berubah saat kamu menekan Bayar.</p></div>
-              <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setRuleForm(null)}><X /></button>
-            </div>
-            {ruleError && <div className="form-error" role="alert">{ruleError}</div>}
-            <label className="field"><span>Nama tagihan</span><input autoFocus maxLength={40} placeholder="Contoh: Listrik" value={ruleForm.name} onChange={e => setRuleForm(f => f && ({ ...f, name: e.target.value }))} /></label>
-            <label className="field"><span>Nominal perkiraan (Rp)</span><input type="number" min="1" step="1" placeholder="Contoh: 450000" value={ruleForm.amount} onChange={e => setRuleForm(f => f && ({ ...f, amount: e.target.value }))} /></label>
-            <label className="field"><span>Kategori</span>
-              <select value={ruleForm.categoryId} onChange={e => setRuleForm(f => f && ({ ...f, categoryId: e.target.value }))}>
-                {selectableCategories(categories, "expense", ruleKeepCategoryId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </label>
-              <button type="button" className="text-button inline-add" onClick={() => openCategoryForm({ name: "", type: "expense", lockType: true, onSaved: id => setRuleForm(f => f && ({ ...f, categoryId: id })) })}>+ Kategori baru</button>
-            <label className="field"><span>Dibayar dari rekening</span>
-              <select value={ruleForm.accountId} onChange={e => setRuleForm(f => f && ({ ...f, accountId: e.target.value }))}>
-                {activeAccounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-            </label>
-            <label className="field"><span>Frekuensi</span>
-              <select value={ruleForm.frequency} onChange={e => setRuleForm(f => f && ({ ...f, frequency: e.target.value }))}>
-                {FREQUENCIES.map(f => <option key={f} value={f}>{FREQUENCY_LABEL[f]}</option>)}
-              </select>
-            </label>
-            <label className="field"><span>Jatuh tempo berikutnya</span><input required type="date" value={ruleForm.dueDate} onChange={e => setRuleForm(f => f && ({ ...f, dueDate: e.target.value }))} /></label>
-            <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => setRuleForm(null)}>Batal</button>
-              <button className="primary-button" type="submit">{ruleForm.id ? "Simpan perubahan" : "Tambah tagihan"}</button>
-            </div>
-          </form>
-        </div>
+        <ModalForm
+          label={ruleForm.id ? "Ubah tagihan" : "Tambah tagihan"}
+          title={ruleForm.id ? "Ubah tagihan" : "Tambah tagihan"}
+          subtitle={<>Saldo baru berubah saat kamu menekan Bayar.</>}
+          error={ruleError}
+          submitLabel={ruleForm.id ? "Simpan perubahan" : "Tambah tagihan"}
+          onSubmit={submitRule}
+          onClose={() => setRuleForm(null)}
+        >
+          <label className="field"><span>Nama tagihan</span><input autoFocus maxLength={40} placeholder="Contoh: Listrik" value={ruleForm.name} onChange={e => setRuleForm(f => f && ({ ...f, name: e.target.value }))} /></label>
+          <label className="field"><span>Nominal perkiraan (Rp)</span><input type="number" min="1" step="1" placeholder="Contoh: 450000" value={ruleForm.amount} onChange={e => setRuleForm(f => f && ({ ...f, amount: e.target.value }))} /></label>
+          <label className="field"><span>Kategori</span>
+            <select value={ruleForm.categoryId} onChange={e => setRuleForm(f => f && ({ ...f, categoryId: e.target.value }))}>
+              {selectableCategories(categories, "expense", ruleKeepCategoryId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+            <button type="button" className="text-button inline-add" onClick={() => openCategoryForm({ name: "", type: "expense", lockType: true, onSaved: id => setRuleForm(f => f && ({ ...f, categoryId: id })) })}>+ Kategori baru</button>
+          <label className="field"><span>Dibayar dari rekening</span>
+            <select value={ruleForm.accountId} onChange={e => setRuleForm(f => f && ({ ...f, accountId: e.target.value }))}>
+              {activeAccounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Frekuensi</span>
+            <select value={ruleForm.frequency} onChange={e => setRuleForm(f => f && ({ ...f, frequency: e.target.value }))}>
+              {FREQUENCIES.map(f => <option key={f} value={f}>{FREQUENCY_LABEL[f]}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Jatuh tempo berikutnya</span><input required type="date" value={ruleForm.dueDate} onChange={e => setRuleForm(f => f && ({ ...f, dueDate: e.target.value }))} /></label>
+        </ModalForm>
       )}
 
       {budgetForm && (
-        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setBudgetForm(null); }}>
-          <form className="modal" onSubmit={saveBudget} aria-label={budgetForm.editing ? "Ubah anggaran" : "Tambah anggaran"}>
-            <div className="modal-header">
-              <div><h2>{budgetForm.editing ? "Ubah anggaran" : "Tambah anggaran"}</h2><p>Batas pengeluaran untuk {monthLabel(budgetMonth)}.</p></div>
-              <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setBudgetForm(null)}><X /></button>
-            </div>
-            {budgetError && <div className="form-error" role="alert">{budgetError}</div>}
-            <label className="field"><span>Kategori</span>
-              <select disabled={budgetForm.editing} value={budgetForm.categoryId} onChange={e => setBudgetForm(f => f && ({ ...f, categoryId: e.target.value }))}>
-                {(budgetForm.editing ? categories.filter(c => c.id === budgetForm.categoryId) : addableCategories).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </label>
-              {!budgetForm.editing && <button type="button" className="text-button inline-add" onClick={() => openCategoryForm({ name: "", type: "expense", lockType: true, onSaved: id => setBudgetForm(f => f && ({ ...f, categoryId: id })) })}>+ Kategori baru</button>}
-            <label className="field"><span>Batas anggaran (Rp)</span><input autoFocus type="number" min="1" step="1" placeholder="Contoh: 1500000" value={budgetForm.limit} onChange={e => setBudgetForm(f => f && ({ ...f, limit: e.target.value }))} /></label>
-            <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => setBudgetForm(null)}>Batal</button>
-              <button className="primary-button" type="submit">{budgetForm.editing ? "Simpan perubahan" : "Tambah anggaran"}</button>
-            </div>
-          </form>
-        </div>
+        <ModalForm
+          label={budgetForm.editing ? "Ubah anggaran" : "Tambah anggaran"}
+          title={budgetForm.editing ? "Ubah anggaran" : "Tambah anggaran"}
+          subtitle={<>Batas pengeluaran untuk {monthLabel(budgetMonth)}.</>}
+          error={budgetError}
+          submitLabel={budgetForm.editing ? "Simpan perubahan" : "Tambah anggaran"}
+          onSubmit={saveBudget}
+          onClose={() => setBudgetForm(null)}
+        >
+          <label className="field"><span>Kategori</span>
+            <select disabled={budgetForm.editing} value={budgetForm.categoryId} onChange={e => setBudgetForm(f => f && ({ ...f, categoryId: e.target.value }))}>
+              {(budgetForm.editing ? categories.filter(c => c.id === budgetForm.categoryId) : addableCategories).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+            {!budgetForm.editing && <button type="button" className="text-button inline-add" onClick={() => openCategoryForm({ name: "", type: "expense", lockType: true, onSaved: id => setBudgetForm(f => f && ({ ...f, categoryId: id })) })}>+ Kategori baru</button>}
+          <label className="field"><span>Batas anggaran (Rp)</span><input autoFocus type="number" min="1" step="1" placeholder="Contoh: 1500000" value={budgetForm.limit} onChange={e => setBudgetForm(f => f && ({ ...f, limit: e.target.value }))} /></label>
+        </ModalForm>
       )}
 
       {categoryForm && (
-        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCategoryForm(null); }}>
-          <form className="modal" onSubmit={submitCategory} aria-label={categoryForm.id ? "Ubah kategori" : "Tambah kategori"}>
-            <div className="modal-header">
-              <div><h2>{categoryForm.id ? "Ubah kategori" : "Tambah kategori"}</h2><p>{categoryForm.id ? "Transaksi lama ikut pakai nama baru." : "Langsung bisa dipakai di transaksi dan anggaran."}</p></div>
-              <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setCategoryForm(null)}><X /></button>
-            </div>
-            {categoryError && <div className="form-error" role="alert">{categoryError}</div>}
-            {categoryForm.lockType
-              ? <p className="muted small-text">Jenis: {CATEGORY_TYPE_LABEL[categoryForm.type]}</p>
-              : <div className="type-switch">
-                  {CATEGORY_TYPES.map(type => (
-                    <button type="button" key={type} className={categoryForm.type === type ? `selected ${type}` : ""} onClick={() => setCategoryForm(f => f && ({ ...f, type }))}>{CATEGORY_TYPE_LABEL[type]}</button>
-                  ))}
-                </div>}
-            <label className="field"><span>Nama kategori</span><input autoFocus maxLength={MAX_CATEGORY_NAME} placeholder="Contoh: Pulsa & Internet" value={categoryForm.name} onChange={e => setCategoryForm(f => f && ({ ...f, name: e.target.value }))} /></label>
-            <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => setCategoryForm(null)}>Batal</button>
-              <button className="primary-button" type="submit">{categoryForm.id ? "Simpan perubahan" : "Tambah kategori"}</button>
-            </div>
-          </form>
-        </div>
+        <ModalForm
+          label={categoryForm.id ? "Ubah kategori" : "Tambah kategori"}
+          title={categoryForm.id ? "Ubah kategori" : "Tambah kategori"}
+          subtitle={categoryForm.id ? "Transaksi lama ikut pakai nama baru." : "Langsung bisa dipakai di transaksi dan anggaran."}
+          error={categoryError}
+          submitLabel={categoryForm.id ? "Simpan perubahan" : "Tambah kategori"}
+          onSubmit={submitCategory}
+          onClose={() => setCategoryForm(null)}
+        >
+          {categoryForm.lockType
+            ? <p className="muted small-text">Jenis: {CATEGORY_TYPE_LABEL[categoryForm.type]}</p>
+            : <div className="type-switch">
+                {CATEGORY_TYPES.map(type => (
+                  <button type="button" key={type} className={categoryForm.type === type ? `selected ${type}` : ""} onClick={() => setCategoryForm(f => f && ({ ...f, type }))}>{CATEGORY_TYPE_LABEL[type]}</button>
+                ))}
+              </div>}
+          <label className="field"><span>Nama kategori</span><input autoFocus maxLength={MAX_CATEGORY_NAME} placeholder="Contoh: Pulsa & Internet" value={categoryForm.name} onChange={e => setCategoryForm(f => f && ({ ...f, name: e.target.value }))} /></label>
+        </ModalForm>
       )}
 
       {accountForm && (
-        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setAccountForm(null); }}>
-          <form className="modal" onSubmit={saveAccount} aria-label={accountForm.id ? "Edit rekening" : "Tambah rekening"}>
-            <div className="modal-header">
-              <div><h2>{accountForm.id ? "Edit rekening" : "Tambah rekening"}</h2><p>Dompet, bank, atau e-wallet.</p></div>
-              <button type="button" className="icon-button" aria-label="Tutup" onClick={() => setAccountForm(null)}><X /></button>
+        <ModalForm
+          label={accountForm.id ? "Edit rekening" : "Tambah rekening"}
+          title={accountForm.id ? "Edit rekening" : "Tambah rekening"}
+          subtitle={<>Dompet, bank, atau e-wallet.</>}
+          error={accountError}
+          submitLabel={accountForm.id ? "Simpan perubahan" : "Tambah rekening"}
+          onSubmit={saveAccount}
+          onClose={() => setAccountForm(null)}
+        >
+          <label className="field"><span>Nama rekening</span><input autoFocus maxLength={40} placeholder="Contoh: BCA Tabungan" value={accountForm.name} onChange={e => setAccountForm(f => f && ({ ...f, name: e.target.value }))} /></label>
+          <div className="field">
+            <span>Jenis</span>
+            <div className="type-switch" role="group" aria-label="Jenis rekening">
+              {ACCOUNT_TYPES.map(t => (
+                <button type="button" key={t} aria-pressed={accountForm.type === t} className={accountForm.type === t ? "selected" : ""} onClick={() => setAccountForm(f => f && ({ ...f, type: t }))}>{ACCOUNT_TYPE_LABEL[t]}</button>
+              ))}
             </div>
-            {accountError && <div className="form-error" role="alert">{accountError}</div>}
-            <label className="field"><span>Nama rekening</span><input autoFocus maxLength={40} placeholder="Contoh: BCA Tabungan" value={accountForm.name} onChange={e => setAccountForm(f => f && ({ ...f, name: e.target.value }))} /></label>
-            <div className="field">
-              <span>Jenis</span>
-              <div className="type-switch" role="group" aria-label="Jenis rekening">
-                {ACCOUNT_TYPES.map(t => (
-                  <button type="button" key={t} aria-pressed={accountForm.type === t} className={accountForm.type === t ? "selected" : ""} onClick={() => setAccountForm(f => f && ({ ...f, type: t }))}>{ACCOUNT_TYPE_LABEL[t]}</button>
-                ))}
-              </div>
-            </div>
-            <label className="field"><span>Saldo awal (Rp)</span><input type="number" min="0" step="1" placeholder="0" value={accountForm.initialBalance} onChange={e => setAccountForm(f => f && ({ ...f, initialBalance: e.target.value }))} /></label>
-            {accountForm.id && <p className="muted">Ubah saldo awal = saldo dihitung ulang.</p>}
-            <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => setAccountForm(null)}>Batal</button>
-              <button className="primary-button" type="submit">{accountForm.id ? "Simpan perubahan" : "Tambah rekening"}</button>
-            </div>
-          </form>
-        </div>
+          </div>
+          <label className="field"><span>Saldo awal (Rp)</span><input type="number" min="0" step="1" placeholder="0" value={accountForm.initialBalance} onChange={e => setAccountForm(f => f && ({ ...f, initialBalance: e.target.value }))} /></label>
+          {accountForm.id && <p className="muted">Ubah saldo awal = saldo dihitung ulang.</p>}
+        </ModalForm>
       )}
     </div>
   );

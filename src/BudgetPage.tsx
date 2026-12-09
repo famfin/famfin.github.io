@@ -1,10 +1,9 @@
 import { Pencil, Plus, Trash2, Copy } from "lucide-react";
 import { MonthSwitch } from "./components";
 import { formatRupiah } from "./db";
-import { monthLabel, shiftMonth, type BudgetRow, type BudgetStatus, type BudgetSummary } from "./budgetRules";
+import { BUDGET_STATUS_LABEL as STATUS_LABEL, monthLabel, shiftMonth, type BudgetRow, type BudgetSummary } from "./budgetRules";
 
 const money = formatRupiah;
-const STATUS_LABEL: Record<BudgetStatus, string> = { ok: "Aman", warn: "Hampir habis", over: "Melebihi" };
 
 interface Props {
   month: string;

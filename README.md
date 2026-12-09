@@ -1,4 +1,4 @@
-# FamFin App
+# FamFin
 
 FamFin — catatan keuangan keluarga yang simpel, privat, dan gratis. Semua data tersimpan di perangkat kamu sendiri. Tanpa daftar akun, tanpa internet, tanpa server.
 
@@ -10,7 +10,7 @@ Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di br
 - Dashboard saldo, pemasukan, pengeluaran, dan net cash flow bulan berjalan
 - Multi-rekening: tambah, edit (nama, jenis, saldo awal), arsipkan, dan aktifkan kembali lewat form
 - Pencatatan pemasukan, pengeluaran, dan transfer
-- Anggaran bulanan per kategori pengeluaran, dibanding realisasi (lihat bagian Anggaran)
+- Anggaran bulanan per kategori pengeluaran, dibanding realisasi, plus panel peringatan di Dashboard (lihat bagian Anggaran)
 - Laporan: ringkasan bulan, tren 6 bulan, dan pengeluaran per kategori (lihat bagian Laporan)
 - Tagihan rutin: jadwal pembayaran berulang dengan pengingat jatuh tempo (lihat bagian Tagihan rutin)
 - Tabungan: target tabungan yang terhubung ke satu rekening (lihat bagian Tabungan)
@@ -41,6 +41,7 @@ Backup & Restore > Periode keuangan. Pilih tanggal mulai 1-28; default 1 = bulan
 - Status per kategori: **Aman** di bawah 80%, **Hampir habis** mulai 80% sampai tepat 100%, **Melebihi** di atas 100%.
 - Pengeluaran pada kategori yang belum punya anggaran ditampilkan terpisah ("Di luar anggaran") dengan tombol cepat untuk mengaturnya. Angka ini **tidak** ikut "Terpakai".
 - "Salin dari bulan lalu" hanya menambah kategori yang belum ada di bulan ini dan tidak menimpa batas yang sudah diatur.
+- **Peringatan di Dashboard:** panel "Anggaran perlu perhatian" menampilkan kategori **Hampir habis** dan **Melebihi** pada periode berjalan (yang melebihi di atas; maksimal 5 baris, sisanya diringkas). Panel tidak muncul kalau semua aman atau belum ada anggaran. Panel ini selalu memakai periode berjalan, bukan bulan yang terakhir dibuka di halaman Anggaran; tombol "Lihat anggaran" membuka periode berjalan itu. Ini hanya tampilan saat aplikasi dibuka, bukan notifikasi push.
 - Anggaran ikut backup. Backup lama (sebelum fitur ini) tetap bisa di-restore dan akan mengosongkan anggaran. Database otomatis di-upgrade ke versi 2 tanpa mengubah data lama.
 - Catatan desain: blueprint memisahkan `budgets` dan `budget_items`. Di sini disatukan jadi satu tabel `budgetItems` karena `totalLimit` terpisah hanya membuka peluang data tidak konsisten.
 
@@ -108,6 +109,12 @@ Halaman Transaksi punya kotak cari dan tombol **Filter**.
 - Setelah restore ada tombol **Urungkan restore** di notifikasi, dan **Pulihkan data sebelum restore** di kartu Restore (menampilkan waktu dan jumlah transaksi salinan). Memulihkan salinan juga menyimpan data yang sedang dipakai sebagai salinan baru, jadi bisa dibalik lagi (saling tukar).
 - Batasan: hanya satu tingkat (restore berikutnya menimpa salinan lama), tersimpan di browser yang sama dan ikut hilang kalau data situs dihapus, tidak ikut file backup, dan tidak terenkripsi (sama seperti data aslinya di perangkat).
 - Salinan memuat pengaturan periode juga, jadi Urungkan mengembalikan tanggal mulai periode sebelumnya.
+
+## Struktur kode
+- `src/App.tsx` memegang state, pemuatan data, dan handler (simpan, hapus, urungkan, restore). Tampilan tiap halaman ada di komponen sendiri: `DashboardPage`, `TransactionsPage`, `BudgetPage`, `CategoryPage`, `RecurringPage`, `SavingsPage`, `DebtPage`, `ReportPage`, `AccountsPage`, `BackupPage`.
+- `ModalForm` adalah kerangka bersama form modal (latar, header, error, tombol Batal/kirim). Dipakai oleh form tujuan, hutang, tagihan, anggaran, kategori, rekening, dan password backup. Form transaksi dan form catat pembayaran hutang masih ditulis langsung di `App.tsx` karena kerangkanya berbeda.
+- Logika murni (aturan, hitungan, filter) ada di berkas `*Rules.ts` / `transactionFilter.ts` dan diuji terpisah dari tampilan.
+- Yang belum dipecah: sekitar 790 baris state dan handler di `AppContent`. Itu bagian yang paling saling terkait (hampir semua handler memakai `flash`, `refresh`, dan setter state form), jadi memecahnya per domain (hook) adalah pekerjaan terpisah.
 
 ## Edit transaksi
 - Transaksi di rekening yang sedang diarsipkan tidak bisa diedit (aktifkan rekeningnya dulu).
@@ -184,4 +191,4 @@ Jalankan `npm run check:publish` sebelum merilis. Skrip ini **gagal** selama ada
 - Perilaku offline dan install PWA **belum diuji di browser sungguhan** pada rilis ini; yang sudah diverifikasi adalah isi build (manifest, precache, tidak ada request eksternal) dan logika UI. Uji manual: buka versi produksi, matikan jaringan, muat ulang.
 - Enkripsi seluruh database di perangkat (data tetap polos di IndexedDB) belum ada.
 - Data disegarkan saat tab kembali terlihat, jadi membuka FamFin di dua tab/jendela tidak lagi menampilkan data basi. Tetap hindari mengedit hal yang sama di dua tab sekaligus.
-- Belum ada: ekspor CSV/PDF, tombol Tarik khusus untuk tabungan, dan notifikasi push (pengingat tagihan hanya terlihat saat aplikasi dibuka). Anggaran belum punya rollover sisa antar bulan dan belum ada notifikasi saat mendekati batas di luar halaman Anggaran.
+- Belum ada: ekspor PDF (CSV transaksi per periode sudah ada di halaman Laporan), tombol Tarik khusus untuk tabungan, dan notifikasi push (pengingat tagihan dan peringatan anggaran hanya terlihat saat aplikasi dibuka). Anggaran belum punya rollover sisa antar bulan.

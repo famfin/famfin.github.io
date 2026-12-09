@@ -3,6 +3,8 @@ import { monthKeyLocal, getPeriodStartDay, periodRange } from "./dateUtils";
 
 export type BudgetStatus = "ok" | "warn" | "over";
 
+export const BUDGET_STATUS_LABEL: Record<BudgetStatus, string> = { ok: "Aman", warn: "Hampir habis", over: "Melebihi" };
+
 /** Batas "hampir habis": pemakaian >= 80% dari anggaran. */
 export const BUDGET_WARN_PERCENT = 80;
 
@@ -30,6 +32,14 @@ export interface BudgetSummary {
   /** Pengeluaran pada kategori yang TIDAK punya anggaran bulan ini */
   unbudgeted: UnbudgetedRow[];
   unbudgetedTotal: number;
+}
+
+/**
+ * Baris anggaran yang perlu perhatian (hampir habis atau melebihi), untuk panel Dashboard.
+ * `summary.rows` sudah urut dari pemakaian tertinggi, jadi yang melebihi otomatis di atas.
+ */
+export function budgetAlerts(summary: BudgetSummary): BudgetRow[] {
+  return summary.rows.filter(r => r.status !== "ok");
 }
 
 /** Pakai aritmetika integer (bukan pembagian desimal) supaya batas 80%/100% tepat. */
