@@ -264,3 +264,6 @@ body.menu-open{overflow:hidden}
 /* ---------- Panel peringatan anggaran di Dashboard ---------- */
 .budget-alert{margin-bottom:14px}
 .budget-alert .panel-more{display:block;margin-top:8px;color:#5f716c;font-size:12px}
+
+/* ---------- Tombol export berdampingan ---------- */
+.backup-actions{display:flex;flex-wrap:wrap;gap:8px}

@@ -3,7 +3,7 @@ import {
   LayoutDashboard, ArrowLeftRight, Wallet, Settings, Download, Plus, Menu, X, RefreshCw, AlertTriangle, PiggyBank, BarChart3, CalendarClock, Target, HandCoins, Tags
 } from "lucide-react";
 import { db, seedDatabase, formatRupiah, calculateBalances, type Account, type AccountType, type BudgetItem, type Category, type Debt, type DebtPayment, type RecurringRule, type SavingsGoal, type Transaction } from "./db";
-import { exportBackup, importBackup, restoreSnapshot, getSnapshotInfo, type SnapshotInfo } from "./backup";
+import { exportBackup, shareBackup, canShareBackupFiles, importBackup, restoreSnapshot, getSnapshotInfo, type SnapshotInfo } from "./backup";
 import { PassphraseRequiredError, WrongPassphraseError, validatePassphrase } from "./backupCrypto";
 import { PinGate } from "./PinGate";
 import { todayLocal, monthKeyLocal, dateInputValue, getPeriodStartDay, setPeriodStartDay } from "./dateUtils";
@@ -14,6 +14,7 @@ import {
   checkPersisted, requestPersistence, hasAskedPersistence, markPersistenceAsked, type PersistStatus
 } from "./storage";
 import { TransactionsPage } from "./TransactionsPage";
+import { EMPTY_FILTER, type TxFilter } from "./transactionFilter";
 import { DashboardPage } from "./DashboardPage";
 import { AccountsPage } from "./AccountsPage";
 import { ModalForm } from "./ModalForm";
@@ -70,6 +71,8 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const [restorePass, setRestorePass] = useState("");
   const [restoreError, setRestoreError] = useState("");
   const [snapshot, setSnapshot] = useState<SnapshotInfo | null>(null);
+  // Filter halaman Transaksi dipegang di sini supaya tidak hilang saat pindah halaman.
+  const [txFilter, setTxFilter] = useState<TxFilter>(EMPTY_FILTER);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [debtPayments, setDebtPayments] = useState<DebtPayment[]>([]);
   const [debtForm, setDebtForm] = useState<DebtForm | null>(null);
@@ -98,6 +101,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const [accountForm, setAccountForm] = useState<AccountForm | null>(null);
   const [accountError, setAccountError] = useState("");
   const [lastBackup, setLastBackup] = useState<Date | null>(() => getLastBackupAt());
+  const canShareBackup = useMemo(() => canShareBackupFiles(), []);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [persist, setPersist] = useState<PersistStatus>("not-granted");
   const [pwaUpdate, setPwaUpdate] = useState<(() => void) | null>(null);
@@ -733,16 +737,24 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
 
   // ---------- Backup ----------
 
-  async function doExport() {
+  /** Password untuk export/bagikan: `undefined` = tanpa enkripsi, string = dienkripsi, `false` = isian tidak valid (error sudah ditampilkan). */
+  function readExportPassphrase(): string | undefined | false {
     const encrypt = backupPass !== "" || backupPass2 !== "";
     if (encrypt) {
       const bad = validatePassphrase(backupPass);
-      if (bad) { setExportError(bad); return; }
-      if (backupPass !== backupPass2) { setExportError("Ulangi password tidak sama."); return; }
+      if (bad) { setExportError(bad); return false; }
+      if (backupPass !== backupPass2) { setExportError("Ulangi password tidak sama."); return false; }
     }
     setExportError("");
+    return encrypt ? backupPass : undefined;
+  }
+
+  async function doExport() {
+    const pass = readExportPassphrase();
+    if (pass === false) return;
+    const encrypt = pass !== undefined;
     try {
-      setLastBackup(await exportBackup(encrypt ? backupPass : undefined));
+      setLastBackup(await exportBackup(pass));
     } catch (err) {
       setExportError(err instanceof Error ? err.message : "Gagal membuat backup.");
       return;
@@ -752,6 +764,27 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     flash(encrypt
       ? "Backup terenkripsi diunduh. Simpan passwordnya terpisah dari file-nya; lupa password = file tidak bisa dibuka."
       : "Backup diunduh. Simpan file-nya di luar browser (flashdisk atau cloud).");
+  }
+
+  /** Bagikan lewat menu share sistem. Kalau menu ditutup tanpa memilih tujuan, tidak dihitung sebagai backup dan isian tetap. */
+  async function doShare() {
+    const pass = readExportPassphrase();
+    if (pass === false) return;
+    const encrypt = pass !== undefined;
+    let at: Date | null;
+    try {
+      at = await shareBackup(pass);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : "Gagal membagikan backup.");
+      return;
+    }
+    if (!at) return;
+    setLastBackup(at);
+    setBackupEncryptPref(encrypt);
+    setBackupPass(""); setBackupPass2("");
+    flash(encrypt
+      ? "Menu Bagikan selesai. Pastikan file terenkripsi benar-benar tersimpan di tujuan, dan simpan passwordnya terpisah; lupa password = file tidak bisa dibuka."
+      : "Menu Bagikan selesai. Pastikan file backup benar-benar tersimpan di tujuan (mis. Drive); browser tidak bisa memastikannya.");
   }
 
   // Tombol cepat di banner. Kalau backup terakhir dienkripsi, jangan diam-diam membuat file polos: arahkan ke halaman Backup.
@@ -912,6 +945,8 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
 
         {page === "transactions" && (
           <TransactionsPage
+            filter={txFilter}
+            onFilterChange={setTxFilter}
             live={live}
             trash={trash}
             accounts={accounts}
@@ -1038,6 +1073,8 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             setBackupPass2={setBackupPass2}
             exportError={exportError}
             onExport={doExport}
+            canShare={canShareBackup}
+            onShare={doShare}
             onRestore={restore}
             snapshot={snapshot}
             onUndoRestore={undoRestore}

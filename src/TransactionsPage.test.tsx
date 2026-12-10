@@ -1,9 +1,10 @@
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TransactionsPage } from "./TransactionsPage";
 import type { Account, Category, Transaction } from "./db";
-import { TX_PAGE_SIZE } from "./transactionFilter";
+import { EMPTY_FILTER, TX_PAGE_SIZE, type TxFilter } from "./transactionFilter";
 
 const accounts: Account[] = [
   { id: "a1", name: "BCA Gaji", type: "bank", initialBalance: 0, isActive: true, createdAt: new Date(2026, 0, 1) },
@@ -18,13 +19,22 @@ const mk = (i: number, o: Partial<Transaction> = {}): Transaction => ({
   description: `item ${i}`, createdAt: new Date(), updatedAt: new Date(), ...o
 });
 
-function setup(live: Transaction[], extra: Partial<Parameters<typeof TransactionsPage>[0]> = {}) {
+type PageProps = Parameters<typeof TransactionsPage>[0];
+type Extra = Partial<Omit<PageProps, "filter" | "onFilterChange">> & { initialFilter?: TxFilter };
+
+/** Meniru App: filter dipegang di luar halaman supaya bertahan kalau halaman dibuka lagi. */
+function Harness({ initialFilter, ...rest }: Omit<PageProps, "filter" | "onFilterChange"> & { initialFilter?: TxFilter }) {
+  const [filter, setFilter] = useState<TxFilter>(initialFilter ?? EMPTY_FILTER);
+  return <TransactionsPage {...rest} filter={filter} onFilterChange={setFilter} />;
+}
+
+function setup(live: Transaction[], extra: Extra = {}) {
   const props = {
     live, trash: [], accounts, categories, showTrash: false, periodKey: "2026-11", periodLabel: "Bulan ini",
     onShowTrash: vi.fn(), onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onRestore: vi.fn(), onPurge: vi.fn(), onEmptyTrash: vi.fn(), ...extra
   };
-  render(<TransactionsPage {...props} />);
-  return props;
+  const view = render(<Harness {...props} />);
+  return { ...props, view };
 }
 const rowCount = () => document.querySelectorAll("tbody tr").length;
 
@@ -139,10 +149,62 @@ describe("TransactionsPage: aksi & sampah", () => {
     expect(props.onShowTrash).toHaveBeenCalledWith(true);
   });
 
-  it("showTrash: tampil sampah, tanpa kotak pencarian", () => {
+  it("showTrash: tampil sampah lengkap dengan kotak pencarian", () => {
     setup([mk(1)], { trash: [mk(9)], showTrash: true });
     expect(screen.getByRole("heading", { level: 2, name: "Sampah transaksi" })).toBeTruthy();
-    expect(screen.queryByLabelText("Cari transaksi")).toBeNull();
+    expect(screen.getByLabelText("Cari transaksi")).toBeTruthy();
+    expect(screen.getByText("1 transaksi di sampah")).toBeTruthy();
     expect(rowCount()).toBe(1);
+  });
+});
+
+describe("TransactionsPage: filter di Sampah dan filter yang bertahan", () => {
+  const trash = [mk(1, { description: "kopi lama" }), mk(2, { description: "bakso lama" }), mk(3, { description: "bensin lama", type: "income", categoryId: "c-pay" })];
+
+  it("filter berlaku di Sampah (cari, jenis) dan ringkasan menyebut sampah, tanpa total masuk/keluar", async () => {
+    const user = userEvent.setup();
+    setup([mk(10)], { trash, showTrash: true });
+    await user.type(screen.getByLabelText("Cari transaksi"), "bakso");
+    expect(rowCount()).toBe(1);
+    const line = screen.getByText(/Menampilkan 1 dari 3 transaksi di sampah/);
+    expect(line.textContent).not.toMatch(/Masuk|Keluar/);
+    await user.click(screen.getByRole("button", { name: /Reset/ }));
+    await user.click(screen.getByRole("button", { name: /^Filter/ }));
+    await user.selectOptions(screen.getByLabelText("Filter jenis"), "income");
+    expect(rowCount()).toBe(1);
+  });
+
+  it("Sampah: tidak ada yang cocok -> pesan khusus; pagination juga berlaku", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: TX_PAGE_SIZE + 5 }, (_, i) => mk(i + 1));
+    setup([], { trash: many, showTrash: true });
+    expect(rowCount()).toBe(TX_PAGE_SIZE);
+    await user.click(screen.getByRole("button", { name: `Tampilkan 5 lagi (sisa 5)` }));
+    expect(rowCount()).toBe(TX_PAGE_SIZE + 5);
+    await user.type(screen.getByLabelText("Cari transaksi"), "zzz");
+    expect(screen.getByText("Tidak ada transaksi di sampah yang cocok dengan filter.")).toBeTruthy();
+  });
+
+  it("'Kosongkan sampah' memberi tahu kalau yang dikosongkan SEMUA sampah, bukan hanya hasil filter", async () => {
+    const user = userEvent.setup();
+    const p = setup([], { trash, showTrash: true });
+    expect(screen.getByRole("button", { name: /^Kosongkan sampah$/ })).toBeTruthy();
+    await user.type(screen.getByLabelText("Cari transaksi"), "kopi");
+    const btn = screen.getByRole("button", { name: /Kosongkan semua sampah/ });
+    await user.click(btn);
+    expect(p.onEmptyTrash).toHaveBeenCalledTimes(1);
+  });
+
+  it("filter lanjutan yang masih aktif membuat panelnya langsung terbuka saat halaman dibuka lagi", () => {
+    setup([mk(1), mk(2, { type: "income", categoryId: "c-pay" })], { initialFilter: { ...EMPTY_FILTER, type: "income" } });
+    expect((screen.getByLabelText("Filter jenis") as HTMLSelectElement).value).toBe("income");
+    expect(rowCount()).toBe(1);
+    expect(screen.getByRole("button", { name: /^Filter \(1\)/ })).toBeTruthy();
+  });
+
+  it("hanya pencarian teks aktif: panel lanjutan tetap tertutup", () => {
+    setup([mk(1)], { initialFilter: { ...EMPTY_FILTER, query: "item" } });
+    expect(screen.queryByLabelText("Filter jenis")).toBeNull();
+    expect((screen.getByLabelText("Cari transaksi") as HTMLInputElement).value).toBe("item");
   });
 });
