@@ -1,4 +1,4 @@
-import { Download, RefreshCw, ShieldAlert, ShieldCheck, Upload } from "lucide-react";
+import { Download, RefreshCw, Share2, ShieldAlert, ShieldCheck, Upload } from "lucide-react";
 import { PeriodSettings } from "./PeriodSettings";
 import { PinSettings } from "./PinSettings";
 import { APP_NAME, OFFLINE_NOTE, TAGLINE } from "./brand";
@@ -13,6 +13,9 @@ interface Props {
   setBackupPass2: (v: string) => void;
   exportError: string;
   onExport: () => void;
+  /** Tombol Bagikan hanya ditampilkan kalau browser mendukung Web Share untuk file. */
+  canShare: boolean;
+  onShare: () => void;
   // Restore
   onRestore: (file?: File) => void;
   snapshot: SnapshotInfo | null;
@@ -30,7 +33,7 @@ interface Props {
 }
 
 export function BackupPage({
-  backupPass, setBackupPass, backupPass2, setBackupPass2, exportError, onExport,
+  backupPass, setBackupPass, backupPass2, setBackupPass2, exportError, onExport, canShare, onShare,
   onRestore, snapshot, onUndoRestore,
   bStatus, lastBackup, persist, onEnablePersistence,
   periodStartDay, monthKey, onChangePeriodStartDay, flash
@@ -47,7 +50,11 @@ export function BackupPage({
           {backupPass !== "" && <label className="field"><span>Ulangi password</span><input type="password" autoComplete="new-password" maxLength={200} value={backupPass2} onChange={e => setBackupPass2(e.target.value)} /></label>}
           {exportError && <div className="form-error" role="alert">{exportError}</div>}
           <p className="backup-hint">Dengan password, file dienkripsi (AES-256). Lupa password = file tak bisa dipulihkan. Pakai password beda dari PIN, min. 8 karakter.</p>
-          <button className="primary-button" onClick={onExport}><Download size={17} /> Download backup</button>
+          <div className="backup-actions">
+            <button className="primary-button" onClick={onExport}><Download size={17} /> Download backup</button>
+            {canShare && <button className="secondary-button" onClick={onShare}><Share2 size={17} /> Bagikan / simpan ke cloud</button>}
+          </div>
+          {canShare && <p className="backup-hint">Bagikan membuka menu share HP: pilih Drive, WhatsApp, atau email untuk menyimpan file di luar browser. Pastikan file benar-benar tersimpan di tujuan.</p>}
         </div>
         <div className="panel backup-card">
           <div className="backup-icon blue"><Upload /></div>

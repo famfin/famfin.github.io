@@ -28,19 +28,72 @@ async function currentPayload() {
   };
 }
 
-/** Mengunduh backup. Mengembalikan waktu backup (dicatat saat unduhan dipicu — browser tidak bisa memastikan file benar-benar tersimpan). */
-export async function exportBackup(passphrase?: string, iterations?: number): Promise<Date> {
+/**
+ * Isi file backup + namanya. Dienkripsi SEBELUM menyentuh Blob/unduhan/share; kalau enkripsi gagal
+ * (mis. password terlalu pendek) tidak ada file yang keluar.
+ */
+async function buildBackupFile(passphrase?: string, iterations?: number) {
   const payload = await currentPayload();
-  // Dienkripsi SEBELUM menyentuh Blob/unduhan; kalau enkripsi gagal (mis. password terlalu pendek) tidak ada file yang terunduh.
   const plain = JSON.stringify(payload, null, 2);
   const body = passphrase ? await encryptBackup(plain, passphrase, iterations) : plain;
+  return { body, filename: `famfin-backup-${todayLocal()}${passphrase ? "-terenkripsi" : ""}.json` };
+}
+
+/** Mengunduh backup. Mengembalikan waktu backup (dicatat saat unduhan dipicu — browser tidak bisa memastikan file benar-benar tersimpan). */
+export async function exportBackup(passphrase?: string, iterations?: number): Promise<Date> {
+  const { body, filename } = await buildBackupFile(passphrase, iterations);
   const blob = new Blob([body], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `famfin-backup-${todayLocal()}${passphrase ? "-terenkripsi" : ""}.json`;
+  a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+  return markBackupDone();
+}
+
+// Beberapa browser hanya mengizinkan jenis file tertentu lewat Web Share; JSON kadang tidak termasuk, teks biasa umumnya boleh.
+// Isinya sama persis dan nama file tetap .json. Urutan ini TIDAK diverifikasi di perangkat sungguhan: yang jadi acuan adalah canShare milik browser.
+const SHARE_MIME_TYPES = ["application/json", "text/plain"] as const;
+
+function shareableFile(body: string, filename: string): File | null {
+  if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") return null;
+  for (const type of SHARE_MIME_TYPES) {
+    try {
+      const file = new File([body], filename, { type });
+      if (navigator.canShare({ files: [file] })) return file;
+    } catch { /* canShare bisa melempar untuk masukan yang tak dikenal: anggap tidak bisa */ }
+  }
+  return null;
+}
+
+/** Apakah browser ini bisa membagikan file backup lewat menu Bagikan (Web Share). Dipakai untuk menampilkan tombolnya. */
+export function canShareBackupFiles(): boolean {
+  return shareableFile("{}", "famfin-backup.json") !== null;
+}
+
+/**
+ * Membuka menu Bagikan sistem dengan file backup (Drive, WhatsApp, email, dll.), tanpa login atau skrip pihak ketiga.
+ * Mengembalikan waktu backup, atau `null` kalau pengguna menutup menu tanpa memilih tujuan (tidak dihitung sebagai backup).
+ * Waktu backup dicatat setelah menu selesai; browser tidak bisa memastikan aplikasi tujuan benar-benar menyimpan file-nya.
+ */
+export async function shareBackup(passphrase?: string, iterations?: number): Promise<Date | null> {
+  const { body, filename } = await buildBackupFile(passphrase, iterations);
+  const file = shareableFile(body, filename);
+  if (!file) throw new Error("Browser ini tidak mendukung Bagikan file. Pakai Download backup.");
+  try {
+    await navigator.share({ files: [file], title: "Backup FamFin" });
+  } catch (err) {
+    // Dibaca langsung dari `name`: DOMException tidak selalu lolos `instanceof Error` di semua lingkungan.
+    const raw = (err as { name?: unknown } | null | undefined)?.name;
+    const name = typeof raw === "string" ? raw : "";
+    if (name === "AbortError") return null;
+    if (name === "NotAllowedError") {
+      // Web Share butuh aksi pengguna yang baru saja terjadi; proses lama (mis. enkripsi di HP lambat) bisa membuatnya kedaluwarsa.
+      throw new Error("Browser menolak membuka menu Bagikan (biasanya karena prosesnya terlalu lama setelah tombol ditekan). Coba tekan sekali lagi, atau pakai Download backup.");
+    }
+    throw new Error("Gagal membuka menu Bagikan. Pakai Download backup.");
+  }
   return markBackupDone();
 }
 

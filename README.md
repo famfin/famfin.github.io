@@ -17,7 +17,7 @@ Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di br
 - Hutang & piutang: catat hutang saya dan piutang saya, cicilan/pembayaran, sisa, dan jatuh tempo (lihat bagian Hutang & piutang)
 - Edit transaksi (jenis, nominal, tanggal, rekening, kategori, keterangan) dengan tombol Urungkan
 - Hapus lunak: transaksi yang dihapus masuk **Sampah** (tidak dihitung ke saldo), bisa diurungkan lewat notifikasi, dipulihkan, atau dihapus permanen
-- Export dan restore backup JSON (divalidasi penuh dengan Zod sebelum menyentuh database); restore menyimpan salinan otomatis data sebelumnya dan bisa diurungkan (lihat bagian Restore aman)
+- Export backup JSON lewat unduhan atau menu Bagikan HP (Web Share), dan restore (divalidasi penuh dengan Zod sebelum menyentuh database); restore menyimpan salinan otomatis data sebelumnya dan bisa diurungkan (lihat bagian Restore aman)
 - Cari dan filter transaksi (keterangan, kategori, rekening, nominal; jenis, rekening, kategori, rentang tanggal) dengan pagination 50 baris per halaman (lihat bagian Cari & filter transaksi)
 - Pengingat backup: banner muncul kalau data belum pernah di-backup atau backup terakhir sudah 7 hari atau lebih
 - Penyimpanan permanen (`navigator.storage.persist()`): diminta sekali setelah transaksi pertama disimpan, status dan tombol manual ada di halaman Backup & Restore
@@ -80,6 +80,14 @@ Backup & Restore > Periode keuangan. Pilih tanggal mulai 1-28; default 1 = bulan
 - Password tidak disimpan di mana pun. Lupa password = file tidak bisa dibuka, tidak ada pemulihan.
 - Tombol "Backup sekarang" di banner tidak diam-diam membuat file polos kalau backup terakhir dienkripsi: ia mengarahkan ke halaman Backup untuk mengisi password.
 
+**Bagikan / simpan ke cloud (Web Share)**
+- Di samping "Download backup" ada tombol **Bagikan / simpan ke cloud** yang membuka menu share sistem (Drive, WhatsApp, email, dll.). Tanpa login Google, tanpa OAuth, tanpa skrip pihak ketiga; berkas yang dibagikan sama dengan berkas unduhan (termasuk enkripsi kalau password diisi).
+- Tombol hanya muncul kalau browser bilang bisa membagikan berkas (`navigator.canShare`). Kalau tidak muncul, pakai Download.
+- Menu ditutup tanpa memilih tujuan **tidak** dihitung sebagai backup, dan isian password tetap. Backup baru dicatat setelah menu selesai; browser tidak bisa memastikan aplikasi tujuan benar-benar menyimpan berkasnya, jadi cek sendiri di Drive atau tujuan lain.
+- Ini bukan sync: tidak ada pembaruan otomatis dan tidak ada penggabungan antar perangkat. Restore tetap mengganti seluruh data (dengan salinan otomatis yang bisa diurungkan).
+- Kalau browser menolak `application/json`, FamFin mencoba `text/plain` dengan isi dan nama berkas .json yang sama. Urutan ini **belum diuji di perangkat sungguhan**; yang jadi acuan adalah jawaban `canShare` browser.
+- Web Share butuh aksi pengguna yang baru saja terjadi. Di HP lambat, proses enkripsi yang lama bisa membuat browser menolak (NotAllowedError); aplikasi menampilkan pesan dan kamu tinggal menekan tombol lagi atau memakai Download.
+
 ## Hutang & piutang
 - **Buku terpisah dari saldo.** Mencatat hutang atau pembayarannya **tidak** membuat transaksi dan tidak mengubah saldo rekening, anggaran, atau laporan. Kalau uangnya memang keluar/masuk lewat rekening, catat juga di halaman Transaksi. Ini disengaja: tidak ada angka yang bisa terhitung dua kali, dan pokok pinjaman tidak mengotori laporan pemasukan/pengeluaran.
 - Dua jenis: **Hutang saya** (saya berhutang ke orang lain) dan **Piutang saya** (orang lain berhutang ke saya). Jenis tidak bisa diganti setelah dibuat.
@@ -102,7 +110,9 @@ Halaman Transaksi punya kotak cari dan tombol **Filter**.
 - **Filter:** jenis, rekening (cocok dengan rekening asal **atau** tujuan transfer), kategori (pilihan mengikuti jenis; terkunci untuk transfer), dan rentang tanggal inklusif di kedua ujung (tanggal lokal). Tombol "Bulan ini"/"Periode ini" mengisi rentang periode berjalan. Rentang terbalik menampilkan peringatan dan daftar kosong. Semua kriteria digabung (AND).
 - Saat filter aktif, ada ringkasan "Menampilkan X dari Y transaksi" dengan total masuk dan keluar hasil saring (transfer tidak dihitung).
 - **Pagination:** 50 baris pertama, lalu "Tampilkan 50 lagi". Mengubah filter kembali ke halaman pertama. Pagination hanya mengurangi baris yang digambar: data tetap dimuat penuh ke memori dan saldo tetap dihitung dari semua transaksi, jadi ini bukan perbaikan performa untuk puluhan ribu transaksi.
-- Filter tidak berlaku di tampilan Sampah, dan kembali kosong kalau pindah halaman.
+- **Filter bertahan selama sesi:** disimpan di memori app, jadi tetap ada saat pindah ke halaman lain dan kembali (panel Filter langsung terbuka kalau filter lanjutan masih aktif). Dimuat ulang atau ditutup = kosong lagi; sengaja tidak disimpan permanen supaya filter lama tidak diam-diam menyembunyikan transaksi.
+- **Filter yang sama berlaku di Sampah** (cari, jenis, rekening, kategori, tanggal, dan pagination). Ringkasan di Sampah tidak menampilkan total masuk/keluar karena transaksi di sampah tidak dihitung. "Kosongkan sampah" tetap mengosongkan **semua** isi sampah, bukan hanya hasil filter; tombolnya berubah jadi "Kosongkan semua sampah" saat filter aktif supaya jelas.
+- Karena filter bertahan, transaksi baru yang tidak cocok dengan filter aktif tidak tampil di daftar. Cek tulisan "Menampilkan X dari Y" dan tombol Reset kalau transaksi terasa hilang.
 
 ## Restore aman
 - Tiap restore (termasuk restore dari backup terenkripsi) menyimpan **satu salinan otomatis** data sebelumnya di tabel IndexedDB `snapshots` (database v6), dalam transaksi database yang sama dengan penggantian data: kalau restore gagal di tengah jalan, salinan dan data lama sama-sama tidak berubah. File rusak ditolak sebelum menyentuh apa pun dan tidak membuat salinan.
