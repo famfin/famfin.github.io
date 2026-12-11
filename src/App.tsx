@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard, ArrowLeftRight, Wallet, Settings, Download, Plus, Menu, X, RefreshCw, AlertTriangle, PiggyBank, BarChart3, CalendarClock, Target, HandCoins, Tags
 } from "lucide-react";
@@ -35,6 +35,7 @@ import { upcomingBills, parseRuleInput, FREQUENCIES, FREQUENCY_LABEL, type RuleF
 import { payBill, undoPay, skipBill, undoSkip, saveRule, setRuleActive, type PayResult } from "./recurringActions";
 import { monthTotals, buildTrend, compareCategories, periodPace } from "./reportRules";
 import { buildPeriodCsv, downloadCsv } from "./reportCsv";
+import { initNativeAndroid } from "./nativeBridge";
 import { APP_NAME, SHORT_TAGLINE } from "./brand";
 import { summarizeBudget, budgetAlerts, shiftMonth, monthLabel, parseLimit, type BudgetRow } from "./budgetRules";
 import { PWA_OFFLINE_READY, PWA_NEED_REFRESH, type PwaRefreshDetail } from "./pwa-events";
@@ -188,6 +189,24 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     const el = document.scrollingElement;
     if (el) el.scrollTop = 0;
   }, [page]);
+
+  // Tombol Back fisik/gestur Android: tutup menu/modal dulu, lalu kembali ke Dashboard sebelum keluar app.
+  const backHandlerRef = useRef<() => boolean>(() => false);
+  backHandlerRef.current = () => {
+    if (mobileMenu) { setMobileMenu(false); return true; }
+    if (showForm) { closeForm(); return true; }
+    if (accountForm) { setAccountForm(null); return true; }
+    if (categoryForm) { setCategoryForm(null); return true; }
+    if (budgetForm) { setBudgetForm(null); return true; }
+    if (ruleForm) { setRuleForm(null); return true; }
+    if (goalForm) { setGoalForm(null); return true; }
+    if (debtForm) { setDebtForm(null); return true; }
+    if (payForm) { setPayForm(null); return true; }
+    if (pendingRestore) { setPendingRestore(null); return true; }
+    if (page !== "dashboard") { setPage("dashboard"); return true; }
+    return false;
+  };
+  useEffect(() => initNativeAndroid(() => backHandlerRef.current()), []);
 
   // Notifikasi hilang sendiri; yang punya tombol "Urungkan" diberi waktu lebih lama.
   useEffect(() => {
@@ -1048,7 +1067,11 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             accounts={accounts}
             hasAnyData={live.length > 0}
             onEditTransaction={openEdit}
-            onExportCsv={() => { downloadCsv(`famfin-laporan-${reportMonth}.csv`, buildPeriodCsv(reportMonth, categories, accounts, live)); flash(`Laporan ${monthLabel(reportMonth)} diunduh sebagai CSV.`); }}
+            onExportCsv={() => {
+              void downloadCsv(`famfin-laporan-${reportMonth}.csv`, buildPeriodCsv(reportMonth, categories, accounts, live))
+                .then(ok => { if (ok) flash(`Laporan ${monthLabel(reportMonth)} diunduh sebagai CSV.`); })
+                .catch(err => { flash(err instanceof Error ? err.message : "Gagal mengekspor CSV."); });
+            }}
             onShiftMonth={d => setReportMonth(m => shiftMonth(m, d))}
             onGoCurrent={() => setReportMonth(monthKey)}
           />

@@ -1,4 +1,5 @@
 import { differenceInCalendarDays } from "date-fns";
+import { isNativeAndroid } from "./nativeBridge";
 
 // Kunci localStorage memakai nama lama agar pengguna yang sudah ada tidak kehilangan catatan "backup terakhir".
 const LAST_BACKUP_KEY = "family_finance_last_backup_at";
@@ -65,6 +66,7 @@ export type PersistStatus = "granted" | "not-granted" | "unsupported";
 
 /** Cek status tanpa memunculkan permintaan izin. */
 export async function checkPersisted(): Promise<PersistStatus> {
+  if (isNativeAndroid()) return "granted";
   try {
     if (!navigator.storage?.persisted) return "unsupported";
     return (await navigator.storage.persisted()) ? "granted" : "not-granted";
@@ -75,6 +77,7 @@ export async function checkPersisted(): Promise<PersistStatus> {
 
 /** Minta browser menandai penyimpanan situs ini sebagai permanen. Hasilnya bergantung keputusan browser. */
 export async function requestPersistence(): Promise<PersistStatus> {
+  if (isNativeAndroid()) return "granted";
   try {
     if (!navigator.storage?.persist) return "unsupported";
     if (await navigator.storage.persisted()) return "granted";
