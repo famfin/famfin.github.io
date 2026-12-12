@@ -15,6 +15,7 @@ interface Props {
   onAdd: () => void;
   onEdit: (g: SavingsGoal) => void;
   onDeposit: (g: SavingsGoal) => void;
+  onWithdraw: (g: SavingsGoal) => void;
   onDone: (g: SavingsGoal) => void;
   onReopen: (g: SavingsGoal) => void;
   onDelete: (g: SavingsGoal) => void;
@@ -78,6 +79,7 @@ export function SavingsPage(p: Props) {
                 {pr.overdue && <div className="budget-meta"><span className="negative">Tanggal target sudah lewat, target belum tercapai.</span></div>}
                 <div className="bill-actions">
                   <button className="primary-button small" aria-label={`Setor ke ${g.name}`} onClick={() => p.onDeposit(g)}>Setor</button>
+                  <button className="secondary-button small" aria-label={`Tarik dari ${g.name}`} disabled={pr.saved <= 0} title={pr.saved <= 0 ? "Saldo masih nol" : undefined} onClick={() => p.onWithdraw(g)}>Tarik</button>
                   <button className="secondary-button small" aria-label={`Selesaikan ${g.name}`} onClick={() => p.onDone(g)}><CheckCheck size={13} /> Tandai selesai</button>
                 </div>
               </div>
@@ -110,7 +112,7 @@ export function SavingsPage(p: Props) {
       )}
 
       <p className="muted small-text savings-note">
-        Progres selalu sama dengan saldo rekening. Setoran dicatat sebagai transfer, jadi total saldo tidak berubah.
+        Progres selalu sama dengan saldo rekening. Setoran dan penarikan dicatat sebagai transfer, jadi total saldo tidak berubah.
       </p>
     </section>
   );

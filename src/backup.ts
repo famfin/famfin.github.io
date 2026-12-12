@@ -3,7 +3,6 @@ import { APP_NAME, BACKUP_VERSION, parseBackupFull } from "./backupSchema";
 import { getPeriodStartDay, setPeriodStartDay, todayLocal } from "./dateUtils";
 import { markBackupDone } from "./storage";
 import { PassphraseRequiredError, decryptBackup, encryptBackup, isEncryptedBackup } from "./backupCrypto";
-import { isNativeAndroid, shareNativeTextFile } from "./nativeBridge";
 
 // Tabel yang ikut backup. `snapshots` sengaja tidak termasuk.
 const dataTables = () => [db.accounts, db.categories, db.transactions, db.budgetItems, db.recurringRules, db.savingsGoals, db.debts, db.debtPayments];
@@ -43,11 +42,6 @@ async function buildBackupFile(passphrase?: string, iterations?: number) {
 /** Mengunduh backup. Mengembalikan waktu backup (dicatat saat unduhan dipicu — browser tidak bisa memastikan file benar-benar tersimpan). */
 export async function exportBackup(passphrase?: string, iterations?: number): Promise<Date> {
   const { body, filename } = await buildBackupFile(passphrase, iterations);
-  if (isNativeAndroid()) {
-    const res = await shareNativeTextFile(filename, body, "Simpan Backup FamFin");
-    if (res === "cancelled") throw new Error("Penyimpanan backup dibatalkan.");
-    return markBackupDone();
-  }
   const blob = new Blob([body], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -73,9 +67,8 @@ function shareableFile(body: string, filename: string): File | null {
   return null;
 }
 
-/** Apakah browser ini bisa membagikan file backup lewat menu Bagikan (Web Share / Android Share). Dipakai untuk menampilkan tombolnya. */
+/** Apakah browser ini bisa membagikan file backup lewat menu Bagikan (Web Share). Dipakai untuk menampilkan tombolnya. */
 export function canShareBackupFiles(): boolean {
-  if (isNativeAndroid()) return true;
   return shareableFile("{}", "famfin-backup.json") !== null;
 }
 
@@ -86,10 +79,6 @@ export function canShareBackupFiles(): boolean {
  */
 export async function shareBackup(passphrase?: string, iterations?: number): Promise<Date | null> {
   const { body, filename } = await buildBackupFile(passphrase, iterations);
-  if (isNativeAndroid()) {
-    const res = await shareNativeTextFile(filename, body, "Backup FamFin");
-    return res === "shared" ? markBackupDone() : null;
-  }
   const file = shareableFile(body, filename);
   if (!file) throw new Error("Browser ini tidak mendukung Bagikan file. Pakai Download backup.");
   try {

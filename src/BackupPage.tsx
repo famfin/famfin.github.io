@@ -4,7 +4,6 @@ import { PinSettings } from "./PinSettings";
 import { APP_NAME, OFFLINE_NOTE, TAGLINE } from "./brand";
 import { describeLastBackup, type backupStatus, type getLastBackupAt, type PersistStatus } from "./storage";
 import type { SnapshotInfo } from "./backup";
-import { isNativeAndroid } from "./nativeBridge";
 
 interface Props {
   // Export
@@ -39,7 +38,6 @@ export function BackupPage({
   bStatus, lastBackup, persist, onEnablePersistence,
   periodStartDay, monthKey, onChangePeriodStartDay, flash
 }: Props) {
-  const nativeAndroid = isNativeAndroid();
   return (
     <section className="content">
       <div className="section-heading"><div><h2>Backup & restore</h2><p>Amankan salinan datamu.</p></div></div>
@@ -95,12 +93,11 @@ export function BackupPage({
           <div className="status-text">
             <strong>Penyimpanan permanen</strong>
             <small>
-              {nativeAndroid && "Aktif di penyimpanan internal aplikasi Android. Data terpisah dari browser dan tidak terhapus saat membersihkan cache Chrome."}
-              {!nativeAndroid && persist === "granted" && "Aktif. Browser tidak akan menghapus data situs ini secara otomatis saat penyimpanan menipis."}
-              {!nativeAndroid && persist === "not-granted" && "Belum aktif. Browser boleh menghapus data situs ini kalau penyimpanan perangkat menipis."}
-              {!nativeAndroid && persist === "unsupported" && "Tidak didukung browser ini. Andalkan backup berkala."}
+              {persist === "granted" && "Aktif. Browser tidak akan menghapus data situs ini secara otomatis saat penyimpanan menipis."}
+              {persist === "not-granted" && "Belum aktif. Browser boleh menghapus data situs ini kalau penyimpanan perangkat menipis."}
+              {persist === "unsupported" && "Tidak didukung browser ini. Andalkan backup berkala."}
             </small>
-            <small>{nativeAndroid ? "Menghapus data aplikasi atau mencopot (uninstall) aplikasi tetap menghapus semua data, jadi backup berkala tetap wajib." : "Ini bukan jaminan: menghapus data situs secara manual tetap menghapus semuanya."}</small>
+            <small>Ini bukan jaminan: menghapus data situs secara manual tetap menghapus semuanya.</small>
           </div>
           {persist === "not-granted" && <button className="secondary-button small" onClick={onEnablePersistence}>Aktifkan</button>}
         </div>
@@ -123,7 +120,7 @@ export function BackupPage({
         <RefreshCw size={18} />
         <div>
           <strong>Data tersimpan secara lokal</strong>
-          <p>{nativeAndroid ? "Data disimpan di ruang internal aplikasi pada perangkat ini. Backup berkala ke tempat aman." : "Data disimpan di browser perangkat ini. Backup berkala ke tempat aman."}</p>
+          <p>Data disimpan di browser perangkat ini. Backup berkala ke tempat aman.</p>
         </div>
       </div>
     </section>

@@ -1,5 +1,5 @@
 import { addDays, addMonths, addYears, differenceInCalendarDays } from "date-fns";
-import type { Account, Category, RecurringRule } from "./db";
+import type { Account, Category, RecurringRule, Transaction } from "./db";
 import { dateInputValue } from "./dateUtils";
 
 export type Frequency = RecurringRule["frequency"];
@@ -93,4 +93,14 @@ export function parseRuleInput(v: RuleFormValues, accounts: Account[], categorie
   if (!isDateKey(v.dueDate)) return fail("Tanggal jatuh tempo tidak valid.");
 
   return { ok: true, value: { name, amount, categoryId: category.id, accountId: v.accountId, frequency: v.frequency as Frequency, dueDate: v.dueDate } };
+}
+
+/**
+ * Apakah jadwal `rule` boleh dimundurkan karena pembayaran `tx` dihapus. Hanya kalau pembayaran itu yang TERAKHIR
+ * memajukan jadwal: jadwal sekarang harus persis kemunculan berikutnya setelah jatuh tempo yang dulu dilunasi.
+ * Kalau sudah ada pembayaran/lewati sesudahnya, atau jadwal diubah (tanggal/frekuensi), mundur hanya akan merusak jadwal.
+ */
+export function canRewindSchedule(rule: RecurringRule | undefined, tx: Pick<Transaction, "recurringId" | "recurringDue">): rule is RecurringRule {
+  if (!rule || !tx.recurringId || tx.recurringId !== rule.id || !tx.recurringDue) return false;
+  return rule.nextDueDate === nextOccurrenceAfter(rule.anchorDate, rule.frequency, tx.recurringDue);
 }
