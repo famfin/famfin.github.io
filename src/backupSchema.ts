@@ -28,6 +28,8 @@ const categorySchema = z.object({
   isActive: z.boolean()
 });
 
+const dateKey = z.string().refine(isDateKey, "tanggal harus berformat yyyy-MM-dd dan nyata");
+
 const transactionSchema = z
   .object({
     id,
@@ -40,7 +42,10 @@ const transactionSchema = z
     description: z.string(),
     createdAt: isoDate,
     updatedAt: isoDate,
-    deletedAt: isoDate.optional()
+    deletedAt: isoDate.optional(),
+    recurringId: id.optional(),
+    recurringDue: dateKey.optional(),
+    recurringPrevPaidAt: dateKey.optional()
   })
   .superRefine((tx, ctx) => {
     if (tx.type === "transfer") {
@@ -61,7 +66,6 @@ const budgetItemSchema = z.object({
   limit: z.number().int().positive()
 });
 
-const dateKey = z.string().refine(isDateKey, "tanggal harus berformat yyyy-MM-dd dan nyata");
 const recurringRuleSchema = z.object({
   id,
   name: z.string().min(1),

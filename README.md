@@ -55,7 +55,12 @@ Backup & Restore > Periode keuangan. Pilih tanggal mulai 1-28; default 1 = bulan
 - Bayar, Lewati, dan Hapus bisa di-Urungkan. Urungkan bayar hanya jalan kalau transaksi dan jadwal belum berubah sejak itu.
 - Bila terlambat lebih dari satu periode, Bayar/Lewati memproses **satu jatuh tempo per klik**.
 - Anggaran ikut backup (backup lama tetap valid). Database otomatis di-upgrade ke versi 3.
-- Batasan yang disengaja: transaksi hasil Bayar tidak diberi tanda khusus, dan menghapus atau mengedit transaksi itu tidak memundurkan jadwal (gunakan Urungkan segera setelah bayar).
+- **Transaksi hasil Bayar ditautkan ke tagihannya** (`recurringId`, plus jatuh tempo yang dilunasi `recurringDue` dan `recurringPrevPaidAt`). Di daftar Transaksi baris itu diberi penanda "Tagihan". Tidak perlu database baru: ketiganya field opsional, dan ikut backup (backup lama tanpa field ini tetap valid; transaksi lama tetap tanpa tautan).
+- **Menghapus pembayaran tagihan menampilkan pilihan**: *Hapus & mundurkan jadwal* (jadwal kembali ke jatuh tempo yang tadi dilunasi dan "Terakhir dibayar" dipulihkan, dalam satu transaksi database), *Hapus saja*, atau *Batal*. Pilihan hanya muncul kalau pembayaran itu **yang terakhir memajukan jadwal**. Kalau sudah ada pembayaran atau Lewati sesudahnya, atau jadwal diubah, mundur akan merusak jadwal, jadi transaksi langsung ke sampah dan jadwal tidak disentuh (notifikasi menyebutnya).
+- **Memulihkan dari Sampah/Urungkan** memajukan jadwal lagi, tapi hanya kalau jadwalnya masih tepat di jatuh tempo yang dilunasi transaksi itu (artinya tadi dimundurkan). Hasilnya: hapus+mundur lalu pulihkan mengembalikan jadwal persis seperti semula. Kalau tadinya memilih "Hapus saja", atau sudah dibayar ulang, jadwal tidak disentuh.
+- **Mengedit transaksi pembayaran** tidak memutus tautan (record dibangun ulang saat edit, jadi tautannya dibawa manual dan ada tesnya).
+- Batasan: pembayaran dari **sebelum fitur ini** tidak punya tautan, jadi menghapusnya tidak menawarkan mundur. Setelah memundurkan jadwal, "Terakhir dibayar" memakai pembayaran tertaut terbaru yang masih aktif, atau nilai sebelum pembayaran itu bila tidak ada; kalau pembayaran sebelumnya sudah dihapus tanpa mundur, tanggalnya bisa mengacu ke pembayaran yang sudah dihapus.
+- Mengubah nominal di transaksi pembayaran tidak mengubah jadwal (jadwal mengikuti jatuh tempo, bukan nominal).
 
 ## Tabungan
 - Setiap target **terhubung ke satu rekening, dan progresnya = saldo rekening itu**. Tidak ada angka "terkumpul" yang diisi manual, jadi uang tidak pernah terhitung dua kali. Satu rekening hanya boleh dipakai satu target **aktif**; untuk beberapa target, buat rekening terpisah (seperti "kantong" di bank digital). Saat membuat target, tersedia pilihan "Buat rekening baru untuk target ini" (rekening dan target dibuat atomik).
@@ -63,7 +68,7 @@ Backup & Restore > Periode keuangan. Pilih tanggal mulai 1-28; default 1 = bulan
 - Perkiraan "Perlu sekitar Rp X per bulan" memakai sisa target dibagi bulan kalender sampai tanggal target (minimal 1 bulan, dibulatkan ke atas). Ini perhitungan sederhana, bukan prediksi.
 - Rekening yang dipakai target aktif tidak bisa diarsipkan. **Tandai selesai** membebaskan rekening untuk target lain; **Buka kembali** ditolak kalau rekeningnya sudah dipakai target aktif lain. Hapus target tidak menghapus rekening maupun transaksinya, dan bisa di-Urungkan.
 - Target ikut backup (backup lama tetap valid). Database otomatis di-upgrade ke versi 4.
-- Batasan: penarikan dari tabungan dicatat sebagai transfer biasa dari halaman Transaksi (belum ada tombol Tarik khusus).
+- **Tarik** (tombol di tiap target aktif) mencatat **transfer keluar** dari rekening target ke rekening lain, memakai ulang form transaksi: rekening asal terkunci ke rekening target, tujuan dipilih (tidak termasuk rekening target). Nominal **tidak boleh melebihi saldo tabungan** (menarik tepat semua saldo boleh), jadi progres tidak bisa jadi negatif. Tombol nonaktif saat saldo nol, dan tidak ada untuk target yang sudah selesai. Seperti Setor, ini transfer: total saldo dan laporan arus kas tidak berubah.
 
 ## Keamanan: PIN dan backup terenkripsi
 **PIN kunci aplikasi** (Backup & restore > Kunci aplikasi)
@@ -201,4 +206,4 @@ Jalankan `npm run check:publish` sebelum merilis. Skrip ini **gagal** selama ada
 - Perilaku offline dan install PWA **belum diuji di browser sungguhan** pada rilis ini; yang sudah diverifikasi adalah isi build (manifest, precache, tidak ada request eksternal) dan logika UI. Uji manual: buka versi produksi, matikan jaringan, muat ulang.
 - Enkripsi seluruh database di perangkat (data tetap polos di IndexedDB) belum ada.
 - Data disegarkan saat tab kembali terlihat, jadi membuka FamFin di dua tab/jendela tidak lagi menampilkan data basi. Tetap hindari mengedit hal yang sama di dua tab sekaligus.
-- Belum ada: ekspor PDF (CSV transaksi per periode sudah ada di halaman Laporan), tombol Tarik khusus untuk tabungan, dan notifikasi push (pengingat tagihan dan peringatan anggaran hanya terlihat saat aplikasi dibuka). Anggaran belum punya rollover sisa antar bulan.
+- Belum ada: ekspor PDF (CSV transaksi per periode sudah ada di halaman Laporan) dan notifikasi push (pengingat tagihan dan peringatan anggaran hanya terlihat saat aplikasi dibuka). Anggaran belum punya rollover sisa antar bulan.

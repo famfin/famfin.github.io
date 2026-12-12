@@ -63,7 +63,7 @@ export function TransactionTable({ txs, accounts, categories, mode, emptyText, o
             {txs.map(t => (
               <tr key={t.id} className={mode === "trash" ? "deleted-row" : ""}>
                 <td className="c-date">{dateMedium.format(t.date)}</td>
-                <td className="c-desc"><strong>{t.description}</strong></td>
+                <td className="c-desc"><strong>{t.description}</strong>{t.recurringId && <span className="tx-tag" title="Pembayaran tagihan rutin">Tagihan</span>}</td>
                 <td className="c-cat">{categories.find(c => c.id === t.categoryId)?.name || "—"}</td>
                 <td className="c-acc">{accountName(t.accountId)}{t.type === "transfer" ? ` → ${accountName(t.toAccountId)}` : ""}</td>
                 <td className="c-type"><span className={`type-pill ${t.type}`}>{t.type === "income" ? "Masuk" : t.type === "expense" ? "Keluar" : "Transfer"}</span></td>

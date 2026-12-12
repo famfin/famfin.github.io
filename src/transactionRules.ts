@@ -60,7 +60,17 @@ export function parseTransactionInput(v: TransactionFormValues, accounts: Accoun
  * Bangun record utuh. Dipakai dengan db.put() sehingga field lama yang tidak relevan
  * (misalnya categoryId setelah expense diubah jadi transfer) ikut hilang, bukan tertinggal.
  */
-export function buildTransaction(v: ParsedTransaction, meta: { id: string; createdAt: Date; updatedAt: Date }): Transaction {
+export interface TransactionMeta {
+  id: string;
+  createdAt: Date;
+  updatedAt: Date;
+  /** Tautan ke tagihan rutin. Harus dibawa ulang saat edit (record dibangun dari nol), kalau tidak tautannya hilang. */
+  recurringId?: string;
+  recurringDue?: string;
+  recurringPrevPaidAt?: string;
+}
+
+export function buildTransaction(v: ParsedTransaction, meta: TransactionMeta): Transaction {
   return {
     id: meta.id,
     date: v.date,
@@ -70,6 +80,9 @@ export function buildTransaction(v: ParsedTransaction, meta: { id: string; creat
     ...(v.type === "transfer" ? { toAccountId: v.toAccountId } : { categoryId: v.categoryId }),
     description: v.description,
     createdAt: meta.createdAt,
-    updatedAt: meta.updatedAt
+    updatedAt: meta.updatedAt,
+    ...(meta.recurringId ? { recurringId: meta.recurringId } : {}),
+    ...(meta.recurringId && meta.recurringDue ? { recurringDue: meta.recurringDue } : {}),
+    ...(meta.recurringId && meta.recurringPrevPaidAt ? { recurringPrevPaidAt: meta.recurringPrevPaidAt } : {})
   };
 }

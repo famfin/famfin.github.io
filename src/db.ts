@@ -30,6 +30,12 @@ export interface Transaction {
   updatedAt: Date;
   /** Diisi saat dipindah ke sampah. Transaksi ber-deletedAt tidak dihitung ke saldo/laporan. */
   deletedAt?: Date;
+  /** Hanya untuk transaksi hasil tombol Bayar pada tagihan rutin: id tagihannya. Tanpa ini, transaksi tidak tahu ia pembayaran tagihan. */
+  recurringId?: string;
+  /** Jatuh tempo (yyyy-MM-dd) yang dilunasi pembayaran ini. Dipakai untuk memundurkan jadwal kalau pembayarannya dihapus. */
+  recurringDue?: string;
+  /** `lastPaidAt` tagihan SEBELUM pembayaran ini (yyyy-MM-dd), supaya "Terakhir dibayar" bisa dipulihkan. */
+  recurringPrevPaidAt?: string;
 }
 
 /** Anggaran per (bulan, kategori pengeluaran). Total anggaran = jumlah item, tidak disimpan terpisah. */

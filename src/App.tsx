@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   LayoutDashboard, ArrowLeftRight, Wallet, Settings, Download, Plus, Menu, X, RefreshCw, AlertTriangle, PiggyBank, BarChart3, CalendarClock, Target, HandCoins, Tags
 } from "lucide-react";
@@ -31,11 +31,11 @@ import { DIRECTIONS, DIRECTION_LABEL, MAX_NOTE, MAX_PERSON, debtProgress, debtTo
 import { saveDebt, addPayment, removePayment, restorePayment, deleteDebt, restoreDebt } from "./debtActions";
 import { NEW_ACCOUNT, freeAccounts, parseGoalInput, type GoalFormValues } from "./savingsRules";
 import { createGoal, updateGoal, markGoalDone, reopenGoal, deleteGoal, restoreGoal } from "./savingsActions";
-import { upcomingBills, parseRuleInput, FREQUENCIES, FREQUENCY_LABEL, type RuleFormValues } from "./recurringRules";
-import { payBill, undoPay, skipBill, undoSkip, saveRule, setRuleActive, type PayResult } from "./recurringActions";
+import { upcomingBills, canRewindSchedule, parseRuleInput, FREQUENCIES, FREQUENCY_LABEL, type RuleFormValues } from "./recurringRules";
+import { payBill, undoPay, skipBill, undoSkip, saveRule, setRuleActive, deleteBillPayment, restoreBillPayment, type PayResult } from "./recurringActions";
+import { BillPaymentDeleteDialog } from "./BillPaymentDeleteDialog";
 import { monthTotals, buildTrend, compareCategories, periodPace } from "./reportRules";
 import { buildPeriodCsv, downloadCsv } from "./reportCsv";
-import { initNativeAndroid } from "./nativeBridge";
 import { APP_NAME, SHORT_TAGLINE } from "./brand";
 import { summarizeBudget, budgetAlerts, shiftMonth, monthLabel, parseLimit, type BudgetRow } from "./budgetRules";
 import { PWA_OFFLINE_READY, PWA_NEED_REFRESH, type PwaRefreshDetail } from "./pwa-events";
@@ -65,6 +65,8 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const [goalForm, setGoalForm] = useState<GoalForm | null>(null);
   const [goalError, setGoalError] = useState("");
   const [savingGoalId, setSavingGoalId] = useState<string | null>(null);
+  // Form tabungan dipakai dua arah: setor (ke rekening target) dan tarik (dari rekening target).
+  const [savingMode, setSavingMode] = useState<"deposit" | "withdraw">("deposit");
   const [backupPass, setBackupPass] = useState("");
   const [backupPass2, setBackupPass2] = useState("");
   const [exportError, setExportError] = useState("");
@@ -72,6 +74,8 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const [restorePass, setRestorePass] = useState("");
   const [restoreError, setRestoreError] = useState("");
   const [snapshot, setSnapshot] = useState<SnapshotInfo | null>(null);
+  // Dialog pilihan saat menghapus transaksi pembayaran tagihan (hapus + mundurkan jadwal / hapus saja / batal).
+  const [billDelete, setBillDelete] = useState<{ txId: string; ruleName: string; dueLabel: string } | null>(null);
   // Filter halaman Transaksi dipegang di sini supaya tidak hilang saat pindah halaman.
   const [txFilter, setTxFilter] = useState<TxFilter>(EMPTY_FILTER);
   const [debts, setDebts] = useState<Debt[]>([]);
@@ -190,24 +194,6 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     if (el) el.scrollTop = 0;
   }, [page]);
 
-  // Tombol Back fisik/gestur Android: tutup menu/modal dulu, lalu kembali ke Dashboard sebelum keluar app.
-  const backHandlerRef = useRef<() => boolean>(() => false);
-  backHandlerRef.current = () => {
-    if (mobileMenu) { setMobileMenu(false); return true; }
-    if (showForm) { closeForm(); return true; }
-    if (accountForm) { setAccountForm(null); return true; }
-    if (categoryForm) { setCategoryForm(null); return true; }
-    if (budgetForm) { setBudgetForm(null); return true; }
-    if (ruleForm) { setRuleForm(null); return true; }
-    if (goalForm) { setGoalForm(null); return true; }
-    if (debtForm) { setDebtForm(null); return true; }
-    if (payForm) { setPayForm(null); return true; }
-    if (pendingRestore) { setPendingRestore(null); return true; }
-    if (page !== "dashboard") { setPage("dashboard"); return true; }
-    return false;
-  };
-  useEffect(() => initNativeAndroid(() => backHandlerRef.current()), []);
-
   // Notifikasi hilang sendiri; yang punya tombol "Urungkan" diberi waktu lebih lama.
   useEffect(() => {
     if (!notice) return;
@@ -237,6 +223,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const upcoming = useMemo(() => upcomingBills(rules, todayKey), [rules, todayKey]);
   const payingRule = payingRuleId ? rules.find(r => r.id === payingRuleId) : undefined;
   const savingGoal = savingGoalId ? goals.find(g => g.id === savingGoalId) : undefined;
+  const withdrawing = !!savingGoal && savingMode === "withdraw";
   const debtSummary = useMemo(() => debtTotals(debts, debtPayments, todayKey), [debts, debtPayments, todayKey]);
   const payingDebt = payForm ? debts.find(d => d.id === payForm.debtId) : undefined;
   const balanceById = useMemo(() => new Map(balances.map(a => [a.id, a.balance])), [balances]);
@@ -312,17 +299,29 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
       if (!prev || prev.deletedAt) { closeForm(); await refresh(); flash("Transaksi sudah tidak ada."); return; }
       const blocked = restoreBlocker(prev, await db.accounts.toArray(), "mengedit");
       if (blocked) { setTxError(blocked); return; }
-      await db.transactions.put(buildTransaction(parsed.value, { id: prev.id, createdAt: prev.createdAt, updatedAt: now }));
+      await db.transactions.put(buildTransaction(parsed.value, {
+        id: prev.id, createdAt: prev.createdAt, updatedAt: now,
+        // Record dibangun ulang, jadi tautan ke tagihan harus dibawa manual agar tidak hilang saat transaksi pembayaran diedit.
+        recurringId: prev.recurringId, recurringDue: prev.recurringDue, recurringPrevPaidAt: prev.recurringPrevPaidAt
+      }));
       closeForm();
       await refresh();
       flash("Transaksi diperbarui.", { label: "Urungkan", run: () => undoEdit(prev, now) });
       return;
     }
 
+    if (withdrawing && savingGoal) {
+      // Rekening asal terkunci di form; dicek lagi di sini supaya tidak bergantung pada tampilan.
+      if (parsed.value.accountId !== savingGoal.accountId) { setTxError("Penarikan harus dari rekening target tabungan."); return; }
+      const saved = balanceById.get(savingGoal.accountId) ?? 0;
+      if (parsed.value.amount > saved) { setTxError(`Nominal melebihi saldo tabungan (${money(saved)}).`); return; }
+    }
     await db.transactions.add(buildTransaction(parsed.value, { id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
     if (savingGoal) {
       closeForm();
-      flash(`Setoran ${money(parsed.value.amount)} ke "${savingGoal.name}" dicatat.`);
+      flash(withdrawing
+        ? `Penarikan ${money(parsed.value.amount)} dari "${savingGoal.name}" dicatat.`
+        : `Setoran ${money(parsed.value.amount)} ke "${savingGoal.name}" dicatat.`);
     } else {
       setShowForm(false);
       setTxError("");
@@ -355,11 +354,45 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     flash("Perubahan dibatalkan.");
   }
 
+  /** Hapus transaksi. Pembayaran tagihan yang jadwalnya masih bisa dimundurkan menampilkan pilihan dulu; selain itu langsung ke sampah. */
   async function deleteTransaction(id: string) {
-    const now = new Date();
-    await db.transactions.update(id, { deletedAt: now, updatedAt: now });
+    const tx = await db.transactions.get(id);
+    if (tx?.recurringId && !tx.deletedAt) {
+      const rule = await db.recurringRules.get(tx.recurringId);
+      if (canRewindSchedule(rule, tx)) {
+        setBillDelete({ txId: id, ruleName: rule.name, dueLabel: formatDateKey(tx.recurringDue!) });
+        return;
+      }
+    }
+    await trashTransaction(id, false);
+  }
+
+  async function trashTransaction(id: string, rewind: boolean) {
+    const linked = !!(await db.transactions.get(id))?.recurringId;
+    let message = "Transaksi dipindahkan ke sampah.";
+    if (linked) {
+      try {
+        const res = await deleteBillPayment(id, rewind);
+        if (res.rewound) message = `Pembayaran "${res.ruleName}" dihapus. Jadwal tagihan dimundurkan ke ${formatDateKey(res.nextDueDate!)}.`;
+        else if (rewind) message = "Transaksi dipindahkan ke sampah. Jadwal tagihan tidak dimundurkan karena sudah berjalan lebih jauh.";
+      } catch (err) {
+        await refresh();
+        flash(err instanceof Error ? err.message : "Gagal menghapus transaksi.");
+        return;
+      }
+    } else {
+      const now = new Date();
+      await db.transactions.update(id, { deletedAt: now, updatedAt: now });
+    }
     await refresh();
-    flash("Transaksi dipindahkan ke sampah.", { label: "Urungkan", run: () => restoreTransaction(id) });
+    flash(message, { label: "Urungkan", run: () => restoreTransaction(id) });
+  }
+
+  async function chooseBillDelete(rewind: boolean) {
+    const pending = billDelete;
+    if (!pending) return;
+    setBillDelete(null);
+    await trashTransaction(pending.txId, rewind);
   }
 
   async function restoreTransaction(id: string) {
@@ -367,9 +400,11 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     if (!tx) return;
     const blocked = restoreBlocker(tx, await db.accounts.toArray());
     if (blocked) { flash(blocked); return; }
-    await db.transactions.update(id, { deletedAt: undefined, updatedAt: new Date() });
+    const res = await restoreBillPayment(id);
     await refresh();
-    flash("Transaksi dipulihkan.");
+    flash(res.readvanced
+      ? `Transaksi dipulihkan. Jadwal tagihan "${res.ruleName}" dimajukan lagi ke ${formatDateKey(res.nextDueDate!)}.`
+      : "Transaksi dipulihkan.");
   }
 
   async function purgeTransaction(id: string) {
@@ -646,7 +681,23 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     setPayingRuleId(null);
     setTxError("");
     setSavingGoalId(g.id);
+    setSavingMode("deposit");
     setForm({ type: "transfer", date: todayKey, amount: "", accountId: source.id, toAccountId: g.accountId, categoryId: "", description: `Setoran ${g.name}` });
+    setShowForm(true);
+  }
+
+  /** Tarik dari tabungan = transfer KELUAR dari rekening target. Rekening asal terkunci; tujuan dipilih. */
+  function openWithdraw(g: SavingsGoal) {
+    const saved = balanceById.get(g.accountId) ?? 0;
+    if (saved <= 0) { flash(`Saldo "${g.name}" masih nol, belum ada yang bisa ditarik.`); return; }
+    const dest = activeAccounts.find(a => a.id !== g.accountId);
+    if (!dest) { flash("Belum ada rekening tujuan selain rekening target ini. Tambahkan rekening dulu di halaman Rekening."); return; }
+    setEditingId(null);
+    setPayingRuleId(null);
+    setTxError("");
+    setSavingGoalId(g.id);
+    setSavingMode("withdraw");
+    setForm({ type: "transfer", date: todayKey, amount: "", accountId: g.accountId, toAccountId: dest.id, categoryId: "", description: `Penarikan ${g.name}` });
     setShowForm(true);
   }
 
@@ -1036,6 +1087,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             onAdd={() => openGoalForm()}
             onEdit={openGoalForm}
             onDeposit={openDeposit}
+            onWithdraw={openWithdraw}
             onDone={finishGoal}
             onReopen={reopen}
             onDelete={removeGoal}
@@ -1067,11 +1119,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             accounts={accounts}
             hasAnyData={live.length > 0}
             onEditTransaction={openEdit}
-            onExportCsv={() => {
-              void downloadCsv(`famfin-laporan-${reportMonth}.csv`, buildPeriodCsv(reportMonth, categories, accounts, live))
-                .then(ok => { if (ok) flash(`Laporan ${monthLabel(reportMonth)} diunduh sebagai CSV.`); })
-                .catch(err => { flash(err instanceof Error ? err.message : "Gagal mengekspor CSV."); });
-            }}
+            onExportCsv={() => { downloadCsv(`famfin-laporan-${reportMonth}.csv`, buildPeriodCsv(reportMonth, categories, accounts, live)); flash(`Laporan ${monthLabel(reportMonth)} diunduh sebagai CSV.`); }}
             onShiftMonth={d => setReportMonth(m => shiftMonth(m, d))}
             onGoCurrent={() => setReportMonth(monthKey)}
           />
@@ -1114,13 +1162,23 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
 
       </main>
 
+      {billDelete && (
+        <BillPaymentDeleteDialog
+          ruleName={billDelete.ruleName}
+          dueLabel={billDelete.dueLabel}
+          onRewind={() => void chooseBillDelete(true)}
+          onKeepSchedule={() => void chooseBillDelete(false)}
+          onCancel={() => setBillDelete(null)}
+        />
+      )}
+
       {showForm && (
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeForm(); }}>
-          <form className="modal" onSubmit={submitTransaction} aria-label={savingGoal ? "Setor ke tabungan" : payingRule ? "Bayar tagihan" : editingId ? "Edit transaksi" : "Catat transaksi"}>
+          <form className="modal" onSubmit={submitTransaction} aria-label={savingGoal ? (withdrawing ? "Tarik dari tabungan" : "Setor ke tabungan") : payingRule ? "Bayar tagihan" : editingId ? "Edit transaksi" : "Catat transaksi"}>
             <div className="modal-header">
               <div>
-                <h2>{savingGoal ? "Setor ke tabungan" : payingRule ? "Bayar tagihan" : editingId ? "Edit transaksi" : "Catat transaksi"}</h2>
-                <p>{savingGoal ? `${savingGoal.name} · transfer ke rekening target` : payingRule ? `${payingRule.name} · jatuh tempo ${formatDateKey(payingRule.nextDueDate)}` : editingId ? "Ubah detail transaksi ini." : "Masukkan aktivitas keuangan baru."}</p>
+                <h2>{savingGoal ? (withdrawing ? "Tarik dari tabungan" : "Setor ke tabungan") : payingRule ? "Bayar tagihan" : editingId ? "Edit transaksi" : "Catat transaksi"}</h2>
+                <p>{savingGoal ? (withdrawing ? `${savingGoal.name} · transfer dari rekening target` : `${savingGoal.name} · transfer ke rekening target`) : payingRule ? `${payingRule.name} · jatuh tempo ${formatDateKey(payingRule.nextDueDate)}` : editingId ? "Ubah detail transaksi ini." : "Masukkan aktivitas keuangan baru."}</p>
               </div>
               <button type="button" className="icon-button" aria-label="Tutup" onClick={closeForm}><X /></button>
             </div>
@@ -1135,13 +1193,13 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             <label className="field"><span>Nominal (Rp)</span><input required type="number" min="1" step="1" placeholder="Contoh: 50000" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} /></label>
             <label className="field"><span>Tanggal</span><input required type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} /></label>
             <label className="field"><span>{form.type === "transfer" ? "Rekening asal" : "Rekening"}</span>
-              <select required value={form.accountId} onChange={e => setForm(f => ({ ...f, accountId: e.target.value }))}>
-                {activeAccounts.filter(a => !savingGoal || a.id !== savingGoal.accountId).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              <select required disabled={withdrawing} value={form.accountId} onChange={e => setForm(f => ({ ...f, accountId: e.target.value }))}>
+                {activeAccounts.filter(a => !savingGoal || (withdrawing ? a.id === savingGoal.accountId : a.id !== savingGoal.accountId)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
             </label>
             {form.type === "transfer" ? (
               <label className="field"><span>Rekening tujuan</span>
-                <select required disabled={!!savingGoal} value={form.toAccountId} onChange={e => setForm(f => ({ ...f, toAccountId: e.target.value }))}>
+                <select required disabled={!!savingGoal && !withdrawing} value={form.toAccountId} onChange={e => setForm(f => ({ ...f, toAccountId: e.target.value }))}>
                   <option value="">Pilih rekening</option>
                   {activeAccounts.filter(a => a.id !== form.accountId).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
@@ -1160,7 +1218,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             <label className="field"><span>Keterangan</span><input value={form.description} placeholder="Contoh: Belanja mingguan" onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></label>
             <div className="modal-actions">
               <button type="button" className="secondary-button" onClick={closeForm}>Batal</button>
-              <button className="primary-button" type="submit">{savingGoal ? "Setor" : payingRule ? "Bayar & catat" : editingId ? "Simpan perubahan" : "Simpan transaksi"}</button>
+              <button className="primary-button" type="submit">{savingGoal ? (withdrawing ? "Tarik" : "Setor") : payingRule ? "Bayar & catat" : editingId ? "Simpan perubahan" : "Simpan transaksi"}</button>
             </div>
           </form>
         </div>
