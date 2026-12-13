@@ -12,9 +12,9 @@ import { shareNativeTextFile } from "./nativeBridge";
 
 afterEach(() => { delete (window as unknown as { Capacitor?: unknown }).Capacitor; });
 
-describe("nativeBridge: plugin belum terdaftar di Capacitor.Plugins (kasus APK sungguhan)", () => {
+describe("nativeBridge: plugin dimuat lewat import (kasus APK sungguhan)", () => {
   it("memuat paket plugin lewat import dan tetap berhasil membagikan file", async () => {
-    (window as unknown as { Capacitor: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => "android", Plugins: {} };
+    (window as unknown as { Capacitor: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => "android", };
     expect(await shareNativeTextFile("a.json", "{}", "Backup")).toBe("shared");
     expect(writeFile).toHaveBeenCalledTimes(1);
     expect(share).toHaveBeenCalledWith({ title: "Backup", url: "file:///cache/a.json", dialogTitle: "Backup" });

@@ -46,7 +46,8 @@ async function nativeShareBackup(body: string, filename: string): Promise<boolea
     return (await shareNativeTextFile(filename, body, "Backup FamFin")) === "shared";
   } catch (err) {
     console.error(err);
-    throw new Error("Gagal membuka menu Simpan/Bagikan Android. Coba lagi, atau perbarui aplikasi.");
+    const reason = (err instanceof Error ? err.message : String(err ?? "")).trim().slice(0, 160);
+    throw new Error(`Gagal membuka menu Simpan/Bagikan Android${reason ? ` (${reason})` : ""}. Coba lagi, atau perbarui aplikasi.`);
   }
 }
 
