@@ -10,11 +10,12 @@ import "@fontsource/plus-jakarta-sans/latin-600.css";
 import "@fontsource/plus-jakarta-sans/latin-700.css";
 import "@fontsource/plus-jakarta-sans/latin-800.css";
 import App from "./App";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { isNativeAndroid } from "./nativeBridge";
 import "./styles.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode><App /></React.StrictMode>
+  <React.StrictMode><ErrorBoundary><App /></ErrorBoundary></React.StrictMode>
 );
 
 // Service worker hanya didaftarkan di build produksi (di dev tidak aktif).

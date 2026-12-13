@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const writeFile = vi.fn().mockResolvedValue({ uri: "file:///cache/a.json" });
 const getUri = vi.fn().mockResolvedValue({ uri: "file:///cache/a.json" });
 const share = vi.fn().mockResolvedValue({});
-vi.mock("@capacitor/filesystem", () => ({ Filesystem: { writeFile, getUri } }));
-vi.mock("@capacitor/share", () => ({ Share: { share } }));
+// Meniru proxy plugin Capacitor asli: melempar kalau dicek `.then` (terjadi bila proxy dikembalikan lewat Promise).
+const guard = <T extends object>(o: T): T => new Proxy(o, { get(t, p) { if (p === "then") throw new Error('"Plugin.then()" is not implemented on android'); return (t as Record<PropertyKey, unknown>)[p]; } });
+vi.mock("@capacitor/filesystem", () => ({ Filesystem: guard({ writeFile, getUri }) }));
+vi.mock("@capacitor/share", () => ({ Share: guard({ share }) }));
 
 import { shareNativeTextFile } from "./nativeBridge";
 
