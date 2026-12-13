@@ -1,9 +1,13 @@
 /**
- * Jembatan ringan ke runtime native Capacitor (Android).
+ * Jembatan ke runtime native Capacitor (Android).
  *
- * Sengaja membaca `window.Capacitor` (yang disuntikkan otomatis oleh WebView Capacitor) tanpa mengimpor paket
- * `@capacitor/*` di bundle web agar ukuran web/PWA di GitHub Pages tetap kecil dan test/build web tetap jalan
- * tanpa ketergantungan native.
+ * Kenapa plugin dimuat lewat `import()` dan BUKAN dibaca mentah dari `window.Capacitor.Plugins`:
+ * `Capacitor.Plugins.X` baru terisi setelah `registerPlugin("X")` dipanggil, dan itu hanya terjadi saat paket npm
+ * plugin-nya di-import. Tanpa import, di APK `Plugins.Filesystem` / `Plugins.Share` itu `undefined` dan tombol
+ * Bagikan/Download gagal. Import dibuat dinamis (chunk terpisah) dan hanya dijalankan di dalam container Android,
+ * jadi web/PWA di GitHub Pages tidak memuat kode Capacitor sama sekali.
+ *
+ * Deteksi platform (`isNativeAndroid`) tetap membaca `window.Capacitor` yang disuntikkan WebView native, tanpa import.
  */
 
 interface CapacitorAppPlugin {
@@ -33,15 +37,18 @@ interface CapacitorSystemBarsPlugin {
   setStyle?: (options: { style: "DARK" | "LIGHT" | "DEFAULT" }) => Promise<void>;
 }
 
+interface PluginMap {
+  App: CapacitorAppPlugin;
+  Filesystem: CapacitorFilesystemPlugin;
+  Share: CapacitorSharePlugin;
+  SystemBars: CapacitorSystemBarsPlugin;
+}
+type PluginName = keyof PluginMap;
+
 interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
-  Plugins?: {
-    App?: CapacitorAppPlugin;
-    Filesystem?: CapacitorFilesystemPlugin;
-    Share?: CapacitorSharePlugin;
-    SystemBars?: CapacitorSystemBarsPlugin;
-  };
+  Plugins?: Partial<PluginMap>;
 }
 
 function getCapacitor(): CapacitorGlobal | undefined {
@@ -55,6 +62,31 @@ export function isNativeAndroid(): boolean {
   return Boolean(cap?.isNativePlatform?.() && cap?.getPlatform?.() === "android");
 }
 
+async function importPlugin<K extends PluginName>(name: K): Promise<PluginMap[K] | undefined> {
+  switch (name) {
+    case "Filesystem": return (await import("@capacitor/filesystem")).Filesystem as unknown as PluginMap[K];
+    case "Share": return (await import("@capacitor/share")).Share as unknown as PluginMap[K];
+    case "App": return (await import("@capacitor/app")).App as unknown as PluginMap[K];
+    case "SystemBars": return (await import("@capacitor/core")).SystemBars as unknown as PluginMap[K];
+  }
+}
+
+/** Plugin yang sudah terdaftar (sinkron), atau `undefined` kalau belum dimuat. */
+function registeredPlugin<K extends PluginName>(name: K): PluginMap[K] | undefined {
+  return getCapacitor()?.Plugins?.[name] as PluginMap[K] | undefined;
+}
+
+/** Ambil plugin: pakai yang sudah terdaftar, kalau belum muat paketnya (yang sekaligus mendaftarkannya ke Capacitor). */
+async function loadPlugin<K extends PluginName>(name: K): Promise<PluginMap[K] | undefined> {
+  const existing = registeredPlugin(name);
+  if (existing) return existing;
+  try {
+    return await importPlugin(name);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Menyimpan file teks sementara ke direktori cache Android lalu membuka Share/Save sheet bawaan sistem.
  * Dipakai untuk Backup JSON dan Unduh CSV karena `<a download>` dengan `blob:` tidak bekerja andal di WebView Android.
@@ -64,11 +96,9 @@ export async function shareNativeTextFile(
   content: string,
   title: string
 ): Promise<"shared" | "cancelled"> {
-  const plugins = getCapacitor()?.Plugins;
-  const fs = plugins?.Filesystem;
-  const share = plugins?.Share;
+  const [fs, share] = await Promise.all([loadPlugin("Filesystem"), loadPlugin("Share")]);
   if (!fs || !share) {
-    throw new Error("Plugin penyimpanan/bagikan Android tidak tersedia.");
+    throw new Error("Plugin penyimpanan/bagikan Android tidak tersedia di aplikasi ini.");
   }
 
   await fs.writeFile({
@@ -101,18 +131,21 @@ export async function shareNativeTextFile(
 export function initNativeAndroid(onBack: () => boolean): () => void {
   if (!isNativeAndroid()) return () => {};
 
-  const plugins = getCapacitor()?.Plugins;
-  try {
-    void plugins?.SystemBars?.setStyle?.({ style: "LIGHT" });
-  } catch {
-    /* abaikan jika plugin belum siap */
-  }
-
   let removed = false;
   let removeHandle: (() => Promise<void>) | undefined;
 
-  const appPlugin = plugins?.App;
-  if (appPlugin?.addListener) {
+  const withPlugin = <K extends PluginName>(name: K, run: (plugin: PluginMap[K]) => void) => {
+    const ready = registeredPlugin(name);
+    if (ready) { run(ready); return; }
+    void loadPlugin(name).then(plugin => { if (plugin && !removed) run(plugin); });
+  };
+
+  withPlugin("SystemBars", bars => {
+    try { void bars.setStyle?.({ style: "LIGHT" })?.catch(() => {}); } catch { /* abaikan jika plugin belum siap */ }
+  });
+
+  withPlugin("App", appPlugin => {
+    if (!appPlugin.addListener) return;
     void appPlugin.addListener("backButton", () => {
       if (onBack()) return;
       void appPlugin.exitApp();
@@ -120,7 +153,7 @@ export function initNativeAndroid(onBack: () => boolean): () => void {
       if (removed) void handle.remove();
       else removeHandle = handle.remove;
     });
-  }
+  });
 
   return () => {
     removed = true;
