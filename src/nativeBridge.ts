@@ -62,12 +62,19 @@ export function isNativeAndroid(): boolean {
   return Boolean(cap?.isNativePlatform?.() && cap?.getPlatform?.() === "android");
 }
 
-async function importPlugin<K extends PluginName>(name: K): Promise<PluginMap[K] | undefined> {
-  switch (name) {
-    case "Filesystem": return (await import("@capacitor/filesystem")).Filesystem as unknown as PluginMap[K];
-    case "Share": return (await import("@capacitor/share")).Share as unknown as PluginMap[K];
-    case "App": return (await import("@capacitor/app")).App as unknown as PluginMap[K];
-    case "SystemBars": return (await import("@capacitor/core")).SystemBars as unknown as PluginMap[K];
+/**
+ * PENTING: proxy plugin Capacitor tidak boleh dikembalikan langsung dari fungsi async / dilewatkan lewat Promise.
+ * Promise mengecek `.then` pada nilainya dan proxy plugin melempar `"X.then()" is not implemented on android`.
+ * Karena itu plugin selalu dibungkus objek `{ plugin }`.
+ */
+interface Loaded<K extends PluginName> { plugin: PluginMap[K] }
+
+async function importPlugin<K extends PluginName>(name: K): Promise<Loaded<K>> {
+  switch (name as PluginName) {
+    case "Filesystem": return { plugin: (await import("@capacitor/filesystem")).Filesystem as unknown as PluginMap[K] };
+    case "Share": return { plugin: (await import("@capacitor/share")).Share as unknown as PluginMap[K] };
+    case "App": return { plugin: (await import("@capacitor/app")).App as unknown as PluginMap[K] };
+    default: return { plugin: (await import("@capacitor/core")).SystemBars as unknown as PluginMap[K] };
   }
 }
 
@@ -77,9 +84,9 @@ function registeredPlugin<K extends PluginName>(name: K): PluginMap[K] | undefin
 }
 
 /** Ambil plugin: pakai yang sudah terdaftar, kalau belum muat paketnya (yang sekaligus mendaftarkannya ke Capacitor). */
-async function loadPlugin<K extends PluginName>(name: K): Promise<PluginMap[K] | undefined> {
+async function loadPlugin<K extends PluginName>(name: K): Promise<Loaded<K> | undefined> {
   const existing = registeredPlugin(name);
-  if (existing) return existing;
+  if (existing) return { plugin: existing };
   try {
     return await importPlugin(name);
   } catch {
@@ -96,7 +103,9 @@ export async function shareNativeTextFile(
   content: string,
   title: string
 ): Promise<"shared" | "cancelled"> {
-  const [fs, share] = await Promise.all([loadPlugin("Filesystem"), loadPlugin("Share")]);
+  const [fsLoaded, shareLoaded] = await Promise.all([loadPlugin("Filesystem"), loadPlugin("Share")]);
+  const fs = fsLoaded?.plugin;
+  const share = shareLoaded?.plugin;
   if (!fs || !share) {
     throw new Error("Plugin penyimpanan/bagikan Android tidak tersedia di aplikasi ini.");
   }
@@ -137,7 +146,7 @@ export function initNativeAndroid(onBack: () => boolean): () => void {
   const withPlugin = <K extends PluginName>(name: K, run: (plugin: PluginMap[K]) => void) => {
     const ready = registeredPlugin(name);
     if (ready) { run(ready); return; }
-    void loadPlugin(name).then(plugin => { if (plugin && !removed) run(plugin); });
+    void loadPlugin(name).then(loaded => { if (loaded && !removed) run(loaded.plugin); }).catch(() => {});
   };
 
   withPlugin("SystemBars", bars => {
