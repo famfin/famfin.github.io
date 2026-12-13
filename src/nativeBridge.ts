@@ -1,11 +1,11 @@
 /**
  * Jembatan ke runtime native Capacitor (Android).
  *
- * Kenapa plugin dimuat lewat `import()` dan BUKAN dibaca mentah dari `window.Capacitor.Plugins`:
- * `Capacitor.Plugins.X` baru terisi setelah `registerPlugin("X")` dipanggil, dan itu hanya terjadi saat paket npm
- * plugin-nya di-import. Tanpa import, di APK `Plugins.Filesystem` / `Plugins.Share` itu `undefined` dan tombol
- * Bagikan/Download gagal. Import dibuat dinamis (chunk terpisah) dan hanya dijalankan di dalam container Android,
- * jadi web/PWA di GitHub Pages tidak memuat kode Capacitor sama sekali.
+ * Plugin SELALU dimuat lewat `import()` paket npm-nya (yang memanggil `registerPlugin`) dan TIDAK PERNAH dibaca dari
+ * `window.Capacitor.Plugins`. Objek di `Capacitor.Plugins` bisa sudah ada di APK sebelum paket di-import dan bentuknya
+ * tidak dijamin sama dengan proxy resmi (mis. `addListener()` tidak mengembalikan Promise), yang membuat app crash
+ * "addListener(...).then is not a function" dan tombol Bagikan gagal. Import dibuat dinamis (chunk terpisah) dan hanya
+ * dijalankan di dalam container Android, jadi web/PWA di GitHub Pages tidak memuat kode Capacitor sama sekali.
  *
  * Deteksi platform (`isNativeAndroid`) tetap membaca `window.Capacitor` yang disuntikkan WebView native, tanpa import.
  */
@@ -48,7 +48,6 @@ type PluginName = keyof PluginMap;
 interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
-  Plugins?: Partial<PluginMap>;
 }
 
 function getCapacitor(): CapacitorGlobal | undefined {
@@ -78,18 +77,12 @@ async function importPlugin<K extends PluginName>(name: K): Promise<Loaded<K>> {
   }
 }
 
-/** Plugin yang sudah terdaftar (sinkron), atau `undefined` kalau belum dimuat. */
-function registeredPlugin<K extends PluginName>(name: K): PluginMap[K] | undefined {
-  return getCapacitor()?.Plugins?.[name] as PluginMap[K] | undefined;
-}
-
-/** Ambil plugin: pakai yang sudah terdaftar, kalau belum muat paketnya (yang sekaligus mendaftarkannya ke Capacitor). */
+/** Muat paket plugin (sekaligus mendaftarkannya ke Capacitor). `undefined` kalau paketnya gagal dimuat. */
 async function loadPlugin<K extends PluginName>(name: K): Promise<Loaded<K> | undefined> {
-  const existing = registeredPlugin(name);
-  if (existing) return { plugin: existing };
   try {
     return await importPlugin(name);
-  } catch {
+  } catch (err) {
+    console.error(`Gagal memuat plugin Capacitor ${name}`, err);
     return undefined;
   }
 }
@@ -141,31 +134,33 @@ export function initNativeAndroid(onBack: () => boolean): () => void {
   if (!isNativeAndroid()) return () => {};
 
   let removed = false;
-  let removeHandle: (() => Promise<void>) | undefined;
+  let removeHandle: (() => unknown) | undefined;
 
-  const withPlugin = <K extends PluginName>(name: K, run: (plugin: PluginMap[K]) => void) => {
-    const ready = registeredPlugin(name);
-    if (ready) { run(ready); return; }
-    void loadPlugin(name).then(loaded => { if (loaded && !removed) run(loaded.plugin); }).catch(() => {});
-  };
-
-  withPlugin("SystemBars", bars => {
-    try { void bars.setStyle?.({ style: "LIGHT" })?.catch(() => {}); } catch { /* abaikan jika plugin belum siap */ }
+  void loadPlugin("SystemBars").then(loaded => {
+    if (!loaded || removed) return;
+    try { void Promise.resolve(loaded.plugin.setStyle?.({ style: "LIGHT" })).catch(() => {}); } catch { /* abaikan jika plugin belum siap */ }
   });
 
-  withPlugin("App", appPlugin => {
-    if (!appPlugin.addListener) return;
-    void appPlugin.addListener("backButton", () => {
-      if (onBack()) return;
-      void appPlugin.exitApp();
-    }).then(handle => {
-      if (removed) void handle.remove();
-      else removeHandle = handle.remove;
-    });
+  void loadPlugin("App").then(async loaded => {
+    if (!loaded || removed) return;
+    const appPlugin = loaded.plugin;
+    if (typeof appPlugin.addListener !== "function") return;
+    try {
+      // Promise.resolve: tahan terhadap addListener yang mengembalikan Promise MAUPUN handle biasa `{ remove }`.
+      const handle = await Promise.resolve(appPlugin.addListener("backButton", () => {
+        if (onBack()) return;
+        void Promise.resolve(appPlugin.exitApp()).catch(() => {});
+      }));
+      const remove = typeof handle?.remove === "function" ? () => handle.remove() : undefined;
+      if (removed) void remove?.();
+      else removeHandle = remove;
+    } catch (err) {
+      console.error("Gagal memasang listener tombol Back", err);
+    }
   });
 
   return () => {
     removed = true;
-    if (removeHandle) void removeHandle();
+    if (removeHandle) void Promise.resolve(removeHandle()).catch(() => {});
   };
 }
