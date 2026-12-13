@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard, ArrowLeftRight, Wallet, Settings, Download, Plus, Menu, X, RefreshCw, AlertTriangle, PiggyBank, BarChart3, CalendarClock, Target, HandCoins, Tags
 } from "lucide-react";
@@ -17,6 +17,7 @@ import { TransactionsPage } from "./TransactionsPage";
 import { EMPTY_FILTER, type TxFilter } from "./transactionFilter";
 import { DashboardPage } from "./DashboardPage";
 import { AccountsPage } from "./AccountsPage";
+import { initNativeAndroid } from "./nativeBridge";
 import { ModalForm } from "./ModalForm";
 import { BackupPage } from "./BackupPage";
 import { BudgetPage } from "./BudgetPage";
@@ -120,6 +121,28 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const [categoryError, setCategoryError] = useState("");
 
   const flash = (text: string, action?: Notice["action"]) => setNotice({ text, action });
+
+  // Tombol Back Android: tutup lapisan teratas (dialog/form/menu), lalu kembali ke Dashboard, baru keluar.
+  const backRef = { current: (): boolean => false };
+  backRef.current = () => {
+    if (billDelete) { setBillDelete(null); return true; }
+    if (pendingRestore) { setPendingRestore(null); return true; }
+    if (showForm) { closeForm(); return true; }
+    if (payForm) { setPayForm(null); return true; }
+    if (goalForm) { setGoalForm(null); return true; }
+    if (debtForm) { setDebtForm(null); return true; }
+    if (ruleForm) { setRuleForm(null); return true; }
+    if (budgetForm) { setBudgetForm(null); return true; }
+    if (categoryForm) { setCategoryForm(null); return true; }
+    if (accountForm) { setAccountForm(null); return true; }
+    if (mobileMenu) { setMobileMenu(false); return true; }
+    if (showTrash) { setShowTrash(false); return true; }
+    if (page !== "dashboard") { setPage("dashboard"); return true; }
+    return false;
+  };
+  const backHandlerRef = useRef(backRef.current);
+  backHandlerRef.current = backRef.current;
+  useEffect(() => initNativeAndroid(() => backHandlerRef.current()), []);
   /** Dari Dashboard ke Anggaran: buka periode berjalan (yang dipakai peringatan), bukan bulan lama yang tersisa di state. */
   function navigateFromDashboard(target: "bills" | "accounts" | "transactions" | "budgets") {
     if (target === "budgets") setBudgetMonth(monthKey);
@@ -824,7 +847,9 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     if (pass === false) return;
     const encrypt = pass !== undefined;
     try {
-      setLastBackup(await exportBackup(pass));
+      const at = await exportBackup(pass);
+      if (!at) return; // menu Simpan ditutup tanpa memilih tujuan (Android): bukan backup
+      setLastBackup(at);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : "Gagal membuat backup.");
       return;
@@ -1119,7 +1144,11 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             accounts={accounts}
             hasAnyData={live.length > 0}
             onEditTransaction={openEdit}
-            onExportCsv={() => { downloadCsv(`famfin-laporan-${reportMonth}.csv`, buildPeriodCsv(reportMonth, categories, accounts, live)); flash(`Laporan ${monthLabel(reportMonth)} diunduh sebagai CSV.`); }}
+            onExportCsv={async () => {
+              try {
+                if (await downloadCsv(`famfin-laporan-${reportMonth}.csv`, buildPeriodCsv(reportMonth, categories, accounts, live))) flash(`Laporan ${monthLabel(reportMonth)} diunduh sebagai CSV.`);
+              } catch { flash("Gagal menyimpan CSV. Coba lagi."); }
+            }}
             onShiftMonth={d => setReportMonth(m => shiftMonth(m, d))}
             onGoCurrent={() => setReportMonth(monthKey)}
           />

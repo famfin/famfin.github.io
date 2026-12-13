@@ -1,4 +1,5 @@
 import type { Account, Category, Transaction } from "./db";
+import { isNativeAndroid, shareNativeTextFile } from "./nativeBridge";
 import { dateInputValue, monthKeyLocal } from "./dateUtils";
 
 const TYPE_LABEL: Record<Transaction["type"], string> = { income: "Pemasukan", expense: "Pengeluaran", transfer: "Transfer" };
@@ -32,8 +33,12 @@ export function buildPeriodCsv(month: string, categories: Category[], accounts: 
   return lines.join("\r\n") + "\r\n";
 }
 
-/** Unduh teks sebagai file CSV (UTF-8 dengan BOM supaya Excel membaca huruf Indonesia dengan benar). */
-export function downloadCsv(filename: string, csv: string) {
+/**
+ * Unduh teks sebagai file CSV (UTF-8 dengan BOM supaya Excel membaca huruf Indonesia dengan benar).
+ * Di Android (APK) dikirim ke menu Simpan/Bagikan sistem. Mengembalikan false kalau menu ditutup tanpa memilih tujuan.
+ */
+export async function downloadCsv(filename: string, csv: string): Promise<boolean> {
+  if (isNativeAndroid()) return (await shareNativeTextFile(filename, "\uFEFF" + csv, "Laporan FamFin")) === "shared";
   const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -41,4 +46,5 @@ export function downloadCsv(filename: string, csv: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+  return true;
 }

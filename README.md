@@ -207,3 +207,10 @@ Jalankan `npm run check:publish` sebelum merilis. Skrip ini **gagal** selama ada
 - Enkripsi seluruh database di perangkat (data tetap polos di IndexedDB) belum ada.
 - Data disegarkan saat tab kembali terlihat, jadi membuka FamFin di dua tab/jendela tidak lagi menampilkan data basi. Tetap hindari mengedit hal yang sama di dua tab sekaligus.
 - Belum ada: ekspor PDF (CSV transaksi per periode sudah ada di halaman Laporan) dan notifikasi push (pengingat tagihan dan peringatan anggaran hanya terlihat saat aplikasi dibuka). Anggaran belum punya rollover sisa antar bulan.
+
+## Build APK Android (v0.9.14+)
+
+APK/AAB dibuat oleh workflow `.github/workflows/android-build.yml` (Actions → *Build Android* → Run workflow, atau push tag `v*`).
+Plugin Capacitor (`app`, `filesystem`, `share`, `splash-screen`) sekarang ada di `package.json`, jadi ikut terdeteksi `cap sync`.
+Di dalam APK, Download backup / Bagikan / Unduh CSV membuka menu Simpan-Bagikan Android (Drive, WhatsApp, dll.).
+Lokal: `npm run build && npm run android:prepare` lalu `cd android && ./gradlew assembleDebug`.

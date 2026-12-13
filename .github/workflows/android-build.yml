@@ -50,19 +50,6 @@ jobs:
           npx tsc -b
           npx vite build --base=/
 
-      - name: Install Capacitor & asset tools (tanpa mengubah package.json)
-        run: |
-          npm install --no-save \
-            @capacitor/core@^8 \
-            @capacitor/cli@^8 \
-            @capacitor/android@^8 \
-            @capacitor/app@^8 \
-            @capacitor/filesystem@^8 \
-            @capacitor/share@^8 \
-            @capacitor/splash-screen@^8 \
-            @capacitor/assets \
-            sharp
-
       - name: Prepare & sync Android project
         env:
           ANDROID_VERSION_CODE: ${{ inputs.version_code }}
