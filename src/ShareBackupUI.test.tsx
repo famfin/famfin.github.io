@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { db, seedDatabase } from "./db";
@@ -28,6 +28,20 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); clearShare(); });
 
+/** Klik Bagikan. Kalau file belum siap, UI minta tekan sekali lagi: helper ini menekan lagi, seperti pengguna sungguhan. */
+async function clickShare(user: ReturnType<typeof userEvent.setup>, waitMs = 900) {
+  await new Promise(r => setTimeout(r, waitMs)); // beri waktu file disiapkan di background (debounce 400 ms + build)
+  await user.click(screen.getByRole("button", SHARE_BTN));
+  const st = await waitFor(() => {
+    const s = screen.queryByRole("status");
+    const a = screen.queryByRole("alert");
+    const called = (navigator as unknown as { share?: { mock?: { calls: unknown[] } } }).share?.mock?.calls.length;
+    if (!(s || a || called)) throw new Error("belum ada hasil");
+    return s;
+  }, { timeout: 5000 });
+  if (st?.textContent?.includes("File backup siap")) await user.click(screen.getByRole("button", SHARE_BTN));
+}
+
 async function openBackup(user: ReturnType<typeof userEvent.setup>) {
   render(<App />);
   await screen.findByText("Rekening Bank");
@@ -50,7 +64,7 @@ describe("Backup: tombol Bagikan", () => {
     expect(screen.getByText(/Bagikan membuka menu share HP/)).toBeTruthy();
     expect(getLastBackupAt()).toBeNull();
 
-    await user.click(screen.getByRole("button", SHARE_BTN));
+    await clickShare(user);
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const file = (share.mock.calls[0][0] as ShareData).files![0];
     expect(file.name).toMatch(/^famfin-backup-.*\.json$/);
@@ -67,7 +81,7 @@ describe("Backup: tombol Bagikan", () => {
     await openBackup(user);
     await user.type(screen.getByLabelText("Password backup (opsional)"), "rahasia123");
     await user.type(screen.getByLabelText("Ulangi password"), "rahasia123");
-    await user.click(screen.getByRole("button", SHARE_BTN));
+    await clickShare(user);
     await waitFor(() => expect(share).toHaveBeenCalled());
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -79,7 +93,7 @@ describe("Backup: tombol Bagikan", () => {
     const user = userEvent.setup();
     mockShare(async () => { throw new DOMException("x", "NotAllowedError"); });
     await openBackup(user);
-    await user.click(screen.getByRole("button", SHARE_BTN));
+    await clickShare(user);
     expect((await screen.findByRole("alert")).textContent).toMatch(/menolak membuka menu Bagikan/);
     expect(screen.queryByRole("status")).toBeNull();
     expect(getLastBackupAt()).toBeNull();
@@ -91,7 +105,7 @@ describe("Backup: tombol Bagikan", () => {
     await openBackup(user);
     await user.type(screen.getByLabelText("Password backup (opsional)"), "rahasia123");
     await user.type(screen.getByLabelText("Ulangi password"), "rahasia124");
-    await user.click(screen.getByRole("button", SHARE_BTN));
+    await clickShare(user);
     expect((await screen.findByRole("alert")).textContent).toBe("Ulangi password tidak sama.");
     expect(share).not.toHaveBeenCalled();
   });
@@ -102,7 +116,7 @@ describe("Backup: tombol Bagikan", () => {
     await openBackup(user);
     await user.type(screen.getByLabelText("Password backup (opsional)"), "rahasia123");
     await user.type(screen.getByLabelText("Ulangi password"), "rahasia123");
-    await user.click(screen.getByRole("button", SHARE_BTN));
+    await clickShare(user);
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1), { timeout: 5000 });
     const file = (share.mock.calls[0][0] as ShareData).files![0];
     expect(file.name).toMatch(/-terenkripsi\.json$/);
@@ -110,5 +124,14 @@ describe("Backup: tombol Bagikan", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/terenkripsi.*simpan passwordnya terpisah/));
     expect((screen.getByLabelText("Password backup (opsional)") as HTMLInputElement).value).toBe("");
     expect(getBackupEncryptPref()).toBe(true);
+  });
+
+  it("file sudah disiapkan: klik langsung memanggil navigator.share() di tick yang sama (syarat user activation)", async () => {
+    const user = userEvent.setup();
+    const share = mockShare();
+    await openBackup(user);
+    await new Promise(r => setTimeout(r, 900)); // debounce + build di background
+    fireEvent.click(screen.getByRole("button", SHARE_BTN));
+    expect(share).toHaveBeenCalledTimes(1); // tanpa waitFor: harus sinkron
   });
 });
