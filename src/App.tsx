@@ -18,6 +18,7 @@ import { EMPTY_FILTER, type TxFilter } from "./transactionFilter";
 import { DashboardPage } from "./DashboardPage";
 import { AccountsPage } from "./AccountsPage";
 import { initNativeAndroid, isNativeAndroid } from "./nativeBridge";
+import { initWebBack } from "./webBack";
 import { ModalForm } from "./ModalForm";
 import { BackupPage } from "./BackupPage";
 import { BudgetPage } from "./BudgetPage";
@@ -158,6 +159,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const backHandlerRef = useRef(backRef.current);
   backHandlerRef.current = backRef.current;
   useEffect(() => initNativeAndroid(() => backHandlerRef.current()), []);
+  useEffect(() => initWebBack(() => backHandlerRef.current()), []);
   /** Dari Dashboard ke Anggaran: buka periode berjalan (yang dipakai peringatan), bukan bulan lama yang tersisa di state. */
   function navigateFromDashboard(target: "bills" | "accounts" | "transactions" | "budgets") {
     if (target === "budgets") setBudgetMonth(monthKey);
