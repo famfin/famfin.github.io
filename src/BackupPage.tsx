@@ -60,7 +60,7 @@ export function BackupPage({
           <div className="backup-icon blue"><Upload /></div>
           <h3>Restore backup</h3>
           <p>Pulihkan dari file backup. Data saat ini akan diganti, termasuk tanggal mulai periode kalau backup membawanya.</p>
-          <label className="secondary-button"><Upload size={17} /> Pilih file backup<input type="file" accept="application/json,.json" hidden onChange={e => { onRestore(e.target.files?.[0]); e.target.value = ""; }} /></label>
+          <label className="secondary-button"><Upload size={17} /> Pilih file backup<input type="file" accept="application/json,text/plain,.json,.txt" hidden onChange={e => { onRestore(e.target.files?.[0]); e.target.value = ""; }} /></label>
           {snapshot && (
             <div className="snapshot-box">
               <p className="backup-hint">

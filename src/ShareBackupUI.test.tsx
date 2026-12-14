@@ -67,7 +67,8 @@ describe("Backup: tombol Bagikan", () => {
     await clickShare(user);
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const file = (share.mock.calls[0][0] as ShareData).files![0];
-    expect(file.name).toMatch(/^famfin-backup-.*\.json$/);
+    expect(file.name).toMatch(/^famfin-backup-.*\.json\.txt$/);
+    expect(file.type).toBe("text/plain");
     expect(isEncryptedBackup(await file.text())).toBe(false);
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Menu Bagikan selesai/));
     expect(screen.getByRole("status").textContent).toMatch(/benar-benar tersimpan/);
@@ -119,7 +120,7 @@ describe("Backup: tombol Bagikan", () => {
     await clickShare(user);
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1), { timeout: 5000 });
     const file = (share.mock.calls[0][0] as ShareData).files![0];
-    expect(file.name).toMatch(/-terenkripsi\.json$/);
+    expect(file.name).toMatch(/-terenkripsi\.json\.txt$/);
     expect(isEncryptedBackup(await file.text())).toBe(true);
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/terenkripsi.*simpan passwordnya terpisah/));
     expect((screen.getByLabelText("Password backup (opsional)") as HTMLInputElement).value).toBe("");
