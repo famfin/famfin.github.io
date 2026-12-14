@@ -94,25 +94,48 @@ export function canShareBackupFiles(): boolean {
  * Mengembalikan waktu backup, atau `null` kalau pengguna menutup menu tanpa memilih tujuan (tidak dihitung sebagai backup).
  * Waktu backup dicatat setelah menu selesai; browser tidak bisa memastikan aplikasi tujuan benar-benar menyimpan file-nya.
  */
-export async function shareBackup(passphrase?: string, iterations?: number): Promise<Date | null> {
+/** File backup yang sudah dibangun duluan supaya klik "Bagikan" bisa langsung memanggil navigator.share() tanpa await di depannya. */
+export type PreparedShare = { file: File; passphrase: string; builtAt: number };
+
+/** Bangun file backup (termasuk enkripsi) di background. null di APK atau kalau browser tidak bisa share file. */
+export async function prepareShare(passphrase?: string, iterations?: number): Promise<PreparedShare | null> {
+  if (isNativeAndroid()) return null;
   const { body, filename } = await buildBackupFile(passphrase, iterations);
-  if (isNativeAndroid()) return (await nativeShareBackup(body, filename)) ? markBackupDone() : null;
   const file = shareableFile(body, filename);
-  if (!file) throw new Error("Browser ini tidak mendukung Bagikan file. Pakai Download backup.");
+  return file ? { file, passphrase: passphrase ?? "", builtAt: Date.now() } : null;
+}
+
+/**
+ * Membuka menu share dengan file yang sudah jadi. PENTING: jangan ada `await` sebelum navigator.share() di fungsi ini,
+ * dan pemanggilnya juga tidak boleh await apa pun sebelum memanggilnya, supaya masih di dalam user activation dari klik.
+ */
+export async function sharePrepared(prepared: PreparedShare): Promise<Date | null> {
   try {
-    await navigator.share({ files: [file], title: "Backup FamFin" });
+    await navigator.share({ files: [prepared.file], title: "Backup FamFin" });
   } catch (err) {
     // Dibaca langsung dari `name`: DOMException tidak selalu lolos `instanceof Error` di semua lingkungan.
     const raw = (err as { name?: unknown } | null | undefined)?.name;
     const name = typeof raw === "string" ? raw : "";
     if (name === "AbortError") return null;
     if (name === "NotAllowedError") {
-      // Web Share butuh aksi pengguna yang baru saja terjadi; proses lama (mis. enkripsi di HP lambat) bisa membuatnya kedaluwarsa.
-      throw new Error("Browser menolak membuka menu Bagikan (biasanya karena prosesnya terlalu lama setelah tombol ditekan). Coba tekan sekali lagi, atau pakai Download backup.");
+      throw new Error("Browser menolak membuka menu Bagikan [NotAllowedError]. Bisa karena izin klik sudah kedaluwarsa atau browser memblokir jenis file ini. Pakai Download backup.");
     }
-    throw new Error("Gagal membuka menu Bagikan. Pakai Download backup.");
+    throw new Error(`Gagal membuka menu Bagikan${name ? ` [${name}]` : ""}. Pakai Download backup.`);
   }
   return markBackupDone();
+}
+
+/**
+ * Membuka menu Bagikan sistem dengan file backup (Drive, WhatsApp, email, dll.), tanpa login atau skrip pihak ketiga.
+ * Mengembalikan waktu backup, atau `null` kalau pengguna menutup menu tanpa memilih tujuan (tidak dihitung sebagai backup).
+ * Jalur ini membangun file dulu baru share, jadi di web bisa kena batas user activation; UI web memakai prepareShare + sharePrepared.
+ */
+export async function shareBackup(passphrase?: string, iterations?: number): Promise<Date | null> {
+  const { body, filename } = await buildBackupFile(passphrase, iterations);
+  if (isNativeAndroid()) return (await nativeShareBackup(body, filename)) ? markBackupDone() : null;
+  const file = shareableFile(body, filename);
+  if (!file) throw new Error("Browser ini tidak mendukung Bagikan file. Pakai Download backup.");
+  return sharePrepared({ file, passphrase: passphrase ?? "", builtAt: Date.now() });
 }
 
 /** Backup terenkripsi tanpa `passphrase` melempar PassphraseRequiredError; password salah melempar WrongPassphraseError. */

@@ -3,7 +3,7 @@ import {
   LayoutDashboard, ArrowLeftRight, Wallet, Settings, Download, Plus, Menu, X, RefreshCw, AlertTriangle, PiggyBank, BarChart3, CalendarClock, Target, HandCoins, Tags
 } from "lucide-react";
 import { db, seedDatabase, formatRupiah, calculateBalances, type Account, type AccountType, type BudgetItem, type Category, type Debt, type DebtPayment, type RecurringRule, type SavingsGoal, type Transaction } from "./db";
-import { exportBackup, shareBackup, canShareBackupFiles, importBackup, restoreSnapshot, getSnapshotInfo, type SnapshotInfo } from "./backup";
+import { exportBackup, shareBackup, prepareShare, sharePrepared, type PreparedShare, canShareBackupFiles, importBackup, restoreSnapshot, getSnapshotInfo, type SnapshotInfo } from "./backup";
 import { PassphraseRequiredError, WrongPassphraseError, validatePassphrase } from "./backupCrypto";
 import { PinGate } from "./PinGate";
 import { todayLocal, monthKeyLocal, dateInputValue, getPeriodStartDay, setPeriodStartDay } from "./dateUtils";
@@ -17,7 +17,7 @@ import { TransactionsPage } from "./TransactionsPage";
 import { EMPTY_FILTER, type TxFilter } from "./transactionFilter";
 import { DashboardPage } from "./DashboardPage";
 import { AccountsPage } from "./AccountsPage";
-import { initNativeAndroid } from "./nativeBridge";
+import { initNativeAndroid, isNativeAndroid } from "./nativeBridge";
 import { ModalForm } from "./ModalForm";
 import { BackupPage } from "./BackupPage";
 import { BudgetPage } from "./BudgetPage";
@@ -108,6 +108,21 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   const [accountError, setAccountError] = useState("");
   const [lastBackup, setLastBackup] = useState<Date | null>(() => getLastBackupAt());
   const canShareBackup = useMemo(() => canShareBackupFiles(), []);
+  // File backup untuk menu Bagikan dibangun duluan di background. Web Share menolak kalau ada proses lama antara klik dan share().
+  const preparedShareRef = useRef<PreparedShare | null>(null);
+  useEffect(() => {
+    preparedShareRef.current = null;
+    if (page !== "backup" || !canShareBackup || isNativeAndroid()) return;
+    const encrypt = backupPass !== "" || backupPass2 !== "";
+    if (encrypt && (validatePassphrase(backupPass) || backupPass !== backupPass2)) return;
+    let cancelled = false;
+    const t = window.setTimeout(() => {
+      prepareShare(encrypt ? backupPass : undefined)
+        .then(p => { if (!cancelled) preparedShareRef.current = p; })
+        .catch(() => { /* gagal siap: klik berikutnya jatuh ke jalur dua-ketukan */ });
+    }, 400);
+    return () => { cancelled = true; window.clearTimeout(t); };
+  }, [page, backupPass, backupPass2, canShareBackup]);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [persist, setPersist] = useState<PersistStatus>("not-granted");
   const [pwaUpdate, setPwaUpdate] = useState<(() => void) | null>(null);
@@ -868,7 +883,23 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     const encrypt = pass !== undefined;
     let at: Date | null;
     try {
-      at = await shareBackup(pass);
+      if (isNativeAndroid()) {
+        at = await shareBackup(pass);
+      } else {
+        const ready = preparedShareRef.current;
+        const fresh = ready && ready.passphrase === (pass ?? "") && Date.now() - ready.builtAt < 120_000;
+        if (fresh) {
+          // Tidak ada await sebelum ini: share() harus terpanggil langsung di dalam klik.
+          preparedShareRef.current = null;
+          at = await sharePrepared(ready);
+        } else {
+          // Belum siap (mis. enkripsi masih jalan): bangun sekarang, lalu minta tekan sekali lagi.
+          preparedShareRef.current = await prepareShare(pass);
+          if (!preparedShareRef.current) throw new Error("Browser ini tidak mendukung Bagikan file. Pakai Download backup.");
+          flash("File backup siap. Tekan Bagikan sekali lagi.");
+          return;
+        }
+      }
     } catch (err) {
       setExportError(err instanceof Error ? err.message : "Gagal membagikan backup.");
       return;
