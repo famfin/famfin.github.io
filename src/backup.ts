@@ -68,18 +68,15 @@ export async function exportBackup(passphrase?: string, iterations?: number): Pr
   return markBackupDone();
 }
 
-// Beberapa browser hanya mengizinkan jenis file tertentu lewat Web Share; JSON kadang tidak termasuk, teks biasa umumnya boleh.
-// Isinya sama persis dan nama file tetap .json. Urutan ini TIDAK diverifikasi di perangkat sungguhan: yang jadi acuan adalah canShare milik browser.
-const SHARE_MIME_TYPES = ["application/json", "text/plain"] as const;
-
+// Web Share di Chromium hanya meloloskan ekstensi/MIME dari daftar putih (.txt, .csv, .pdf, gambar, dll.); .json / application/json
+// ditolak dengan NotAllowedError walau share() dipanggil tepat di klik. Karena itu file dibagikan sebagai teks biasa dengan nama
+// `*.json.txt`: isinya JSON yang sama persis. Restore menerima .txt dan .json, jadi pengguna tidak perlu mengganti nama.
 function shareableFile(body: string, filename: string): File | null {
   if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") return null;
-  for (const type of SHARE_MIME_TYPES) {
-    try {
-      const file = new File([body], filename, { type });
-      if (navigator.canShare({ files: [file] })) return file;
-    } catch { /* canShare bisa melempar untuk masukan yang tak dikenal: anggap tidak bisa */ }
-  }
+  try {
+    const file = new File([body], `${filename}.txt`, { type: "text/plain" });
+    if (navigator.canShare({ files: [file] })) return file;
+  } catch { /* canShare bisa melempar untuk masukan yang tak dikenal: anggap tidak bisa */ }
   return null;
 }
 

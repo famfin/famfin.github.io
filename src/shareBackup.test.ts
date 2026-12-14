@@ -53,7 +53,7 @@ describe("canShareBackupFiles", () => {
 });
 
 describe("shareBackup", () => {
-  it("membuka menu Bagikan dengan file .json yang isinya sama dengan backup unduhan, lalu mencatat waktu backup", async () => {
+  it("membuka menu Bagikan dengan file .json.txt (text/plain) yang isinya sama dengan backup unduhan, lalu mencatat waktu backup", async () => {
     setPeriodStartDay(25);
     const m = mockShare();
     const at = await shareBackup();
@@ -64,8 +64,8 @@ describe("shareBackup", () => {
     const call = m.share.mock.calls[0][0] as ShareData;
     expect(call.title).toBe("Backup FamFin");
     const file = call.files![0];
-    expect(file.name).toMatch(/^famfin-backup-\d{4}-\d{2}-\d{2}\.json$/);
-    expect(file.type).toBe("application/json");
+    expect(file.name).toMatch(/^famfin-backup-\d{4}-\d{2}-\d{2}\.json\.txt$/);
+    expect(file.type).toBe("text/plain");
     const shared = JSON.parse(await file.text());
     expect(shared.settings).toEqual({ periodStartDay: 25 });
     expect(shared.app).toBe("FamFin");
@@ -79,19 +79,19 @@ describe("shareBackup", () => {
     const m = mockShare();
     await shareBackup("rahasia123", 1000);
     const file = sharedFile(m);
-    expect(file.name).toMatch(/-terenkripsi\.json$/);
+    expect(file.name).toMatch(/-terenkripsi\.json\.txt$/);
     expect(isEncryptedBackup(await file.text())).toBe(true);
     setPeriodStartDay(7);
     await importBackup(file, "rahasia123");
     expect(getPeriodStartDay()).toBe(1); // dibawa dari isi backup, bukan dari pengaturan sebelum restore
   });
 
-  it("pakai text/plain kalau browser menolak application/json (isi dan nama file sama)", async () => {
-    const m = mockShare({ canShareTypes: ["text/plain"] });
+  it("selalu text/plain walau browser juga menerima application/json (JSON diblokir Web Share di Chromium)", async () => {
+    const m = mockShare({ canShareTypes: ["application/json", "text/plain"] });
     await shareBackup();
     const file = sharedFile(m);
     expect(file.type).toBe("text/plain");
-    expect(file.name).toMatch(/\.json$/);
+    expect(file.name).toMatch(/\.json\.txt$/);
     expect(JSON.parse(await file.text()).app).toBe("FamFin");
   });
 
