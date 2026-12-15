@@ -34,7 +34,7 @@ const card = (title: string) => {
 const trendRow = (month: string) => screen.getByRole("group", { name: `Tren ${monthLabelShort(month)}` });
 
 beforeEach(async () => { await db.delete(); await db.open(); localStorage.clear(); await seedDatabase(); });
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("halaman Laporan", () => {
   it("bulan berjalan: kartu, catatan 'belum final', laju pengeluaran, tren (periode kosong di awal dibuang), rincian kategori", async () => {
@@ -149,6 +149,11 @@ describe("halaman Laporan", () => {
   });
 
   it("bulan terpilih tanpa pengeluaran: rincian kategori menampilkan pesan kosong, tren tetap tampil", async () => {
+    // Bulan berjalan dibandingkan dengan N hari pertama bulan lalu (N = hari berjalan). Kalau tes jalan tanggal >= 15,
+    // transaksi bertanggal 15 bulan lalu ikut dihitung dan kategorinya tampil dengan jumlah 0 (bukan pesan kosong).
+    // Kunci tanggal ke-10 supaya hasilnya sama di semua hari. Hanya Date yang dipalsukan, timer lain tetap jalan.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(dateIn(THIS, 10));
     const user = userEvent.setup();
     await db.transactions.add(t("lalu", "expense", PREV, 1000, "exp-1"));
     await renderApp();
