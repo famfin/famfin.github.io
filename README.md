@@ -24,6 +24,12 @@ Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di br
 - Seed rekening dan kategori awal
 - PWA: bisa di-install dan jalan offline setelah kunjungan pertama; font di-bundle lokal (tanpa Google Fonts)
 
+## Donasi (QRIS)
+Kartu "Dukung FamFin" di halaman Pengaturan/Backup menampilkan QRIS lewat dialog (bisa disimpan sebagai gambar, karena QR tidak bisa discan dari layar HP yang sama).
+- Taruh gambar QRIS kamu di **`public/qris.png`** (persegi, resolusi cukup tajam, mis. 600x600 atau lebih). Gambar dibaca saat build: **tanpa file itu, kartu donasi tidak tampil sama sekali**. Setelah menambah/menghapus file, restart `npm run dev` atau build ulang.
+- Semuanya lokal: tidak ada request pihak ketiga, tidak ada pelacakan donatur. Pembayaran terjadi di aplikasi e-wallet/bank penyumbang. Kebijakan privasi sudah menyebut ini.
+- Sebelum dipublikasikan, scan sendiri QR-nya dan pastikan nama penerima yang muncul benar.
+
 ## SEO
 FamFin adalah SPA tanpa routing, jadi yang diindeks hanya beranda (`/`) dan kebijakan privasi (`/privacy.html`).
 - **URL produksi** dipakai untuk canonical, Open Graph, JSON-LD, `robots.txt`, dan `sitemap.xml`. Bawaan `https://famfin.github.io`. Pakai domain sendiri: set env `SITE_URL` saat build (`SITE_URL=https://domainmu.id npm run build`) atau isi Repository variable `SITE_URL` di GitHub (Settings > Secrets and variables > Actions > Variables) untuk workflow deploy.

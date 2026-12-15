@@ -1,6 +1,7 @@
 import { Download, RefreshCw, Share2, ShieldAlert, ShieldCheck, Upload } from "lucide-react";
 import { PeriodSettings } from "./PeriodSettings";
 import { PinSettings } from "./PinSettings";
+import { DonateCard } from "./DonateCard";
 import { APP_NAME, OFFLINE_NOTE, TAGLINE } from "./brand";
 import { describeLastBackup, type backupStatus, type getLastBackupAt, type PersistStatus } from "./storage";
 import type { SnapshotInfo } from "./backup";
@@ -106,6 +107,8 @@ export function BackupPage({
       <PeriodSettings startDay={periodStartDay} currentKey={monthKey} onChange={onChangePeriodStartDay} />
 
       <PinSettings flash={flash} />
+
+      <DonateCard />
 
       <div className="panel about">
         <h3>Tentang {APP_NAME}</h3>

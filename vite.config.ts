@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
@@ -31,7 +31,11 @@ function seoPlugin(): Plugin {
 }
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    // Tombol donasi hanya muncul kalau gambar QRIS ada di public/qris.png saat build (restart dev server setelah menambahkan file).
+    __DONATE_QRIS__: JSON.stringify(existsSync(new URL("./public/qris.png", import.meta.url)))
+  },
   plugins: [
     react(),
     seoPlugin(),
