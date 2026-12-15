@@ -24,6 +24,14 @@ Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di br
 - Seed rekening dan kategori awal
 - PWA: bisa di-install dan jalan offline setelah kunjungan pertama; font di-bundle lokal (tanpa Google Fonts)
 
+## SEO
+FamFin adalah SPA tanpa routing, jadi yang diindeks hanya beranda (`/`) dan kebijakan privasi (`/privacy.html`).
+- **URL produksi** dipakai untuk canonical, Open Graph, JSON-LD, `robots.txt`, dan `sitemap.xml`. Bawaan `https://famfin.github.io`. Pakai domain sendiri: set env `SITE_URL` saat build (`SITE_URL=https://domainmu.id npm run build`) atau isi Repository variable `SITE_URL` di GitHub (Settings > Secrets and variables > Actions > Variables) untuk workflow deploy.
+- `index.html` sengaja **tidak** memuat URL absolut (ada test yang menjaganya, demi privasi/offline). Tempatnya ditulis token `__SITE_URL__` yang diganti plugin `famfin-seo` di `vite.config.ts`. `robots.txt` dan `sitemap.xml` juga dibuat plugin itu saat build, jadi tidak ada file yang harus diedit manual.
+- Blok `#seo-fallback` di `index.html` adalah konten statis untuk crawler non-JS dan pratinjau tautan; otomatis tersembunyi begitu aplikasi tampil. **Kalau fitur berubah, perbarui teksnya** supaya tetap sama dengan isi aplikasi.
+- Gambar share: `public/og-image.png` (1200x630).
+- Setelah deploy: daftarkan properti di Google Search Console, kirim `sitemap.xml`, lalu uji tautan di debugger pratinjau (WhatsApp/Facebook) dan Rich Results Test.
+
 ## Laporan
 - **Per kategori:** tiap kategori menunjukkan naik/turun dibanding periode sebelumnya (Rp dan %), dan bisa diketuk untuk melihat transaksi penyusunnya, dan tiap transaksi di rincian itu bisa diketuk untuk diedit (misalnya membetulkan kategori) lewat form edit yang sama dengan halaman Transaksi; laporan langsung ikut berubah. Periode yang masih berjalan dibandingkan dengan jumlah hari yang sama di periode lalu (apel dengan apel), bukan dengan periode penuh.
 - **Laju pengeluaran** (hanya periode berjalan): rata-rata per hari, proyeksi pengeluaran sampai akhir periode, proyeksi sisa, dan batas aman per hari. Proyeksinya kasar (rata-rata harian x jumlah hari); tagihan atau belanja besar yang belum terjadi belum ikut. Tanpa pemasukan di periode itu, proyeksi sisa dan batas harian tidak dihitung.
