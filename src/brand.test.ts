@@ -61,7 +61,7 @@ describe("kompatibilitas backup setelah ganti nama", () => {
 describe("kesiapan publish", () => {
   it("tidak ada request/font pihak ketiga di CSS dan HTML (privat + offline)", () => {
     for (const f of ["src/styles.css", "index.html"]) {
-      const urls = (read(f).match(/https?:\/\/[^\s"')]+/g) ?? []).filter(u => !/w3\.org/.test(u));
+      const urls = (read(f).match(/https?:\/\/[^\s"')]+/g) ?? []).filter(u => !/w3\.org|schema\.org/.test(u)); // keduanya hanya penanda namespace (SVG / JSON-LD), bukan request jaringan
       expect(urls, f).toEqual([]);
     }
   });

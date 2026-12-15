@@ -39,15 +39,20 @@ check("Ikon SVG ada", existsSync(p("public/icon.svg")));
 const html = read("index.html");
 check("index.html tanpa localhost / nama lama", !/localhost|Family Finance/.test(html));
 check("index.html punya deskripsi", /<meta name="description"/.test(html));
+check("index.html: tepat satu meta description", (html.match(/<meta name="description"/g) ?? []).length === 1);
 
 // 5. Hasil build (kalau sudah ada)
 if (existsSync(p("dist"))) {
-  const need = ["sw.js", "manifest.webmanifest", "index.html", "privacy.html", "THIRD_PARTY_NOTICES.txt"];
+  const need = ["sw.js", "manifest.webmanifest", "index.html", "privacy.html", "THIRD_PARTY_NOTICES.txt", "robots.txt", "sitemap.xml", "og-image.png"];
   const absent = need.filter(f => !existsSync(p(`dist/${f}`)));
   check("dist/ lengkap", absent.length === 0, absent.length ? `hilang: ${absent.join(", ")} (jalankan: npm run build)` : "");
   if (existsSync(p("dist/sw.js"))) {
     const sw = read("dist/sw.js");
     check("privacy.html & lisensi ikut precache (bisa dibuka offline)", sw.includes("privacy.html") && sw.includes("THIRD_PARTY_NOTICES.txt"));
+  }
+  if (existsSync(p("dist/index.html"))) {
+    const built = read("dist/index.html");
+    check("dist/index.html: canonical dan OG sudah berisi URL asli (bukan token)", !built.includes("__SITE_URL__") && /<link rel="canonical" href="https?:\/\/[^"]+"/.test(built));
   }
   const css = existsSync(p("dist/assets")) ? readdirSync(p("dist/assets")).filter(f => f.endsWith(".css")).map(f => read(`dist/assets/${f}`)).join("") : "";
   check("dist tanpa Google Fonts", !/googleapis|gstatic/.test(css + (existsSync(p("dist/index.html")) ? read("dist/index.html") : "")));

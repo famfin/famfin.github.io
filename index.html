@@ -4,14 +4,84 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0f766e" />
-    <meta name="description" content="Aplikasi pencatatan keuangan pribadi yang menyimpan data secara lokal." />
+
+    <title>FamFin — Aplikasi Catatan Keuangan Keluarga Gratis &amp; Privat</title>
+    <meta name="description" content="FamFin — catatan keuangan keluarga yang simpel, privat, dan gratis. Semua data tersimpan di perangkat kamu sendiri. Tanpa daftar akun, tanpa internet, tanpa server." />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <!-- Token URL situs di bawah (dua garis bawah, SITE_URL, dua garis bawah) diganti saat build oleh plugin "famfin-seo" di vite.config.ts. Ubah lewat env SITE_URL. -->
+    <link rel="canonical" href="__SITE_URL__/" />
+
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <title>FamFin — Catatan Keuangan Keluarga</title>
-    <meta name="description" content="FamFin — catatan keuangan keluarga yang simpel, privat, dan gratis. Semua data tersimpan di perangkat kamu sendiri. Tanpa daftar akun, tanpa internet, tanpa server." />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="FamFin" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:title" content="FamFin — Catatan Keuangan Keluarga yang Simpel, Privat, dan Gratis" />
+    <meta property="og:description" content="Catat pemasukan, pengeluaran, anggaran, tagihan, tabungan, dan hutang keluarga. Data tersimpan di perangkat kamu sendiri, tanpa daftar akun." />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:image" content="__SITE_URL__/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="FamFin: catatan keuangan keluarga yang simpel, privat, dan gratis" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="FamFin — Catatan Keuangan Keluarga yang Simpel, Privat, dan Gratis" />
+    <meta name="twitter:description" content="Data keuangan tersimpan di perangkat kamu sendiri. Tanpa daftar akun, bisa dipakai offline setelah pemuatan pertama." />
+    <meta name="twitter:image" content="__SITE_URL__/og-image.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "FamFin",
+        "url": "__SITE_URL__/",
+        "description": "Aplikasi catatan keuangan keluarga yang simpel, privat, dan gratis. Data tersimpan di perangkat pengguna, tanpa akun.",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript. Mendukung instalasi sebagai PWA.",
+        "inLanguage": "id",
+        "isAccessibleForFree": true,
+        "image": "__SITE_URL__/og-image.png",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "IDR" }
+      }
+    </script>
+
+    <!-- Konten cadangan untuk crawler/pratinjau tautan/pengguna tanpa JS. Otomatis tersembunyi begitu aplikasi tampil di #root. -->
+    <style>
+      #root:not(:empty) + #seo-fallback { display: none; }
+      #seo-fallback { max-width: 720px; margin: 0 auto; padding: 28px 20px 60px; font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2d2a; }
+      #seo-fallback h1 { font-size: 26px; line-height: 1.25; margin: 8px 0 12px; color: #0f766e; }
+      #seo-fallback h2 { font-size: 18px; margin: 28px 0 8px; }
+      #seo-fallback a { color: #0f766e; font-weight: 600; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <section id="seo-fallback">
+      <h1>FamFin — Catatan Keuangan Keluarga yang Simpel, Privat, dan Gratis</h1>
+      <p>FamFin adalah aplikasi web untuk mencatat keuangan keluarga. Semua data tersimpan di perangkat kamu sendiri, tanpa daftar akun. Aplikasi ini bisa dipasang di layar utama (PWA) dan dipakai offline setelah pemuatan pertama.</p>
+      <p>Aktifkan JavaScript di browser kamu untuk membuka aplikasinya.</p>
+
+      <h2>Fitur FamFin</h2>
+      <ul>
+        <li>Dashboard saldo, pemasukan, pengeluaran, dan arus kas bersih bulan berjalan.</li>
+        <li>Banyak rekening, dengan pencatatan pemasukan, pengeluaran, dan transfer.</li>
+        <li>Anggaran bulanan per kategori, dibandingkan dengan realisasi.</li>
+        <li>Laporan bulanan, tren 6 bulan, pengeluaran per kategori, dan unduh CSV.</li>
+        <li>Tagihan rutin dengan pengingat jatuh tempo.</li>
+        <li>Target tabungan dan pencatatan hutang &amp; piutang.</li>
+        <li>Backup dan restore data (JSON, bisa dienkripsi dengan password) serta PIN kunci aplikasi.</li>
+      </ul>
+
+      <h2>Pertanyaan umum</h2>
+      <h3>Apakah data keuangan saya dikirim ke server?</h3>
+      <p>Tidak. Data disimpan di browser perangkat kamu (IndexedDB). Detailnya ada di <a href="./privacy.html">Kebijakan Privasi</a>.</p>
+      <h3>Apakah FamFin bisa dipakai tanpa internet?</h3>
+      <p>Bisa, setelah dibuka sekali dengan internet agar file aplikasi tersimpan di perangkat.</p>
+      <h3>Bagaimana kalau ganti HP atau data browser terhapus?</h3>
+      <p>Gunakan fitur Backup untuk mengunduh data, lalu Restore di perangkat baru.</p>
+    </section>
     <script>
       // Pengaman layar putih: kalau aplikasi tidak sempat tampil, munculkan pesan error alih-alih halaman kosong.
       (function () {

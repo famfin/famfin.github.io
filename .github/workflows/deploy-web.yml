@@ -35,7 +35,11 @@ jobs:
         run: npm ci
 
       - name: Build Web App
-        run: npm run build 
+        run: npm run build
+        env:
+          # Opsional: isi Repository variable SITE_URL (Settings > Secrets and variables > Actions > Variables)
+          # kalau pakai domain sendiri. Kosong = bawaan https://famfin.github.io
+          SITE_URL: ${{ vars.SITE_URL }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v4
