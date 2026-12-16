@@ -3,7 +3,7 @@
   "appName": "FamFin",
   "webDir": "dist",
   "android": {
-    "backgroundColor": "#f5f7f6"
+    "backgroundColor": "#fbf6f0"
   },
   "plugins": {
     "SystemBars": {

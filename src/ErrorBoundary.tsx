@@ -11,10 +11,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     const { error } = this.state;
     if (!error) return this.props.children;
     return (
-      <div role="alert" style={{ padding: 24, fontFamily: "system-ui, sans-serif", color: "#111" }}>
+      <div role="alert" style={{ padding: 24, fontFamily: "system-ui, sans-serif", color: "inherit" }}>
         <h1 style={{ fontSize: 20 }}>FamFin gagal ditampilkan</h1>
         <p>Data kamu tidak dihapus. Coba muat ulang; kalau tetap begini, kirim pesan di bawah ke pengembang.</p>
-        <pre style={{ whiteSpace: "pre-wrap", background: "#f3f4f6", padding: 12, borderRadius: 8, fontSize: 12 }}>{error.message}</pre>
+        <pre style={{ whiteSpace: "pre-wrap", background: "rgba(127,127,127,.18)", padding: 12, borderRadius: 8, fontSize: 12 }}>{error.message}</pre>
         <button type="button" onClick={() => location.reload()} style={{ padding: "10px 16px" }}>Muat ulang</button>
       </div>
     );

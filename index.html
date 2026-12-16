@@ -2,8 +2,10 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fbf6f0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b1413" media="(prefers-color-scheme: dark)" />
 
     <title>FamFin — Aplikasi Catatan Keuangan Keluarga Gratis &amp; Privat</title>
     <meta name="description" content="FamFin — catatan keuangan keluarga yang simpel, privat, dan gratis. Semua data tersimpan di perangkat kamu sendiri. Tanpa daftar akun, tanpa internet, tanpa server." />
@@ -51,6 +53,7 @@
     <style>
       #root:not(:empty) + #seo-fallback { display: none; }
       #seo-fallback { max-width: 720px; margin: 0 auto; padding: 28px 20px 60px; font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2d2a; }
+      @media (prefers-color-scheme: dark) { #seo-fallback { color: #e8f3f0; } #seo-fallback h1, #seo-fallback a { color: #5eead4; } }
       #seo-fallback h1 { font-size: 26px; line-height: 1.25; margin: 8px 0 12px; color: #0f766e; }
       #seo-fallback h2 { font-size: 18px; margin: 28px 0 8px; }
       #seo-fallback a { color: #0f766e; font-weight: 600; }
@@ -93,7 +96,7 @@
           var r = document.getElementById("root");
           if (r && !r.childElementCount) {
             r.textContent = "FamFin gagal dimuat. " + (errs.length ? errs.slice(0, 3).join(" | ") : "Tidak ada error tercatat.");
-            r.style.cssText = "padding:24px;font:14px system-ui,sans-serif;color:#111";
+            r.style.cssText = "padding:24px;font:14px system-ui,sans-serif;color:inherit";
           }
         }, 8000);
       })();
