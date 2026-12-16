@@ -583,6 +583,18 @@ body.menu-open{overflow:hidden}
   .linked-tx-fields{grid-template-columns:1fr}
 }
 
+/* ---------- Ritme jarak halaman (Laporan & Backup): satu nilai gap untuk semua kartu ---------- */
+.content.stack{--stack-gap:20px;display:flex;flex-direction:column;gap:var(--stack-gap)}
+.content.stack>*{margin-top:0;margin-bottom:0;min-width:0}
+.content.stack>.month-note{margin-top:-10px}
+.content.stack .summary-grid,.content.stack .two-column,.content.stack .backup-grid{gap:var(--stack-gap)}
+@media(max-width:720px){.content.stack{--stack-gap:14px}}
+
+/* Titik status "Data tersimpan": berdenyut pelan (otomatis mati kalau pengguna minta kurangi animasi) */
+.status-dot{position:relative}
+.status-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--income);animation:status-ping 2s cubic-bezier(0,0,.2,1) infinite;pointer-events:none}
+@keyframes status-ping{0%{transform:scale(1);opacity:.65}75%,100%{transform:scale(3.4);opacity:0}}
+
 @media print{
   body::before,body::after,.print-hide,.bottom-nav{display:none!important}
   .main{margin-left:0!important}

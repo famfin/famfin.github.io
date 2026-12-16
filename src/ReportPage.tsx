@@ -61,7 +61,7 @@ export function ReportPage(p: Props) {
   const bar = (v: number, max = trendMax) => `${Math.max(3, (v / max) * 100)}%`;
 
   return (
-    <section className="content">
+    <section className="content stack">
       <div className="section-heading">
         <div><h2>Laporan</h2><p>Arus kas dan pengeluaran per kategori.</p></div>
         <div className="heading-actions print-hide">

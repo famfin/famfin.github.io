@@ -60,7 +60,7 @@ export function BackupPage({
   const canPicker = typeof window !== "undefined" && typeof (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker === "function";
   const nativeAndroid = isNativeAndroid();
   return (
-    <section className="content">
+    <section className="content stack">
       <div className="section-heading"><div><h2>Backup & restore</h2><p>Amankan salinan datamu.</p></div></div>
       <div className="backup-grid">
         <div className="panel backup-card">
