@@ -1,6 +1,9 @@
-import { Wallet, TrendingUp, TrendingDown, ArrowLeftRight, Trash2, Undo2, Pencil, ChevronLeft, ChevronRight } from "lucide-react";
+import { Wallet, TrendingUp, TrendingDown, ArrowLeftRight, Trash2, Undo2, Pencil, ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { monthLabel } from "./budgetRules";
 import { formatRupiah, type Account, type Category, type Transaction } from "./db";
+
+export const MASKED_AMOUNT = "Rp ••••••";
+export const displayMoney = (value: number, hidden = false) => (hidden ? MASKED_AMOUNT : formatRupiah(value));
 
 const dateMedium = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" });
 
@@ -13,10 +16,14 @@ export function Empty({ text }: { text: string }) {
   );
 }
 
-export function TransactionRow({ tx, accounts, categories }: { tx: Transaction; accounts: Account[]; categories: Category[] }) {
+export function TransactionRow({
+  tx, accounts, categories, hideAmount = false, onEdit
+}: {
+  tx: Transaction; accounts: Account[]; categories: Category[]; hideAmount?: boolean; onEdit?: (id: string) => void;
+}) {
   const isIncome = tx.type === "income";
-  return (
-    <div className="transaction-row">
+  const content = (
+    <>
       <div className={`transaction-icon ${tx.type}`}>
         {isIncome ? <TrendingUp size={17} /> : tx.type === "expense" ? <TrendingDown size={17} /> : <ArrowLeftRight size={17} />}
       </div>
@@ -27,10 +34,19 @@ export function TransactionRow({ tx, accounts, categories }: { tx: Transaction; 
         </small>
       </div>
       <b className={`amount ${tx.type}`}>
-        {isIncome ? "+" : tx.type === "expense" ? "-" : ""}{formatRupiah(tx.amount)}
+        {hideAmount ? MASKED_AMOUNT : `${isIncome ? "+" : tx.type === "expense" ? "-" : ""}${formatRupiah(tx.amount)}`}
       </b>
-    </div>
+    </>
   );
+
+  if (onEdit) {
+    return (
+      <button type="button" className="transaction-row interactive" aria-label={`Edit transaksi: ${tx.description}`} onClick={() => onEdit(tx.id)}>
+        {content}
+      </button>
+    );
+  }
+  return <div className="transaction-row">{content}</div>;
 }
 
 interface TableProps {
@@ -40,12 +56,13 @@ interface TableProps {
   mode: "live" | "trash";
   emptyText: string;
   onEdit?: (id: string) => void;
+  onDuplicate?: (id: string) => void;
   onDelete?: (id: string) => void;
   onRestore?: (id: string) => void;
   onPurge?: (id: string) => void;
 }
 
-export function TransactionTable({ txs, accounts, categories, mode, emptyText, onEdit, onDelete, onRestore, onPurge }: TableProps) {
+export function TransactionTable({ txs, accounts, categories, mode, emptyText, onEdit, onDuplicate, onDelete, onRestore, onPurge }: TableProps) {
   const accountName = (id?: string) => accounts.find(a => a.id === id)?.name || "—";
   return (
     <div className="panel table-panel">
@@ -77,6 +94,11 @@ export function TransactionTable({ txs, accounts, categories, mode, emptyText, o
                       <button className="icon-button" title="Edit transaksi" aria-label={`Edit transaksi: ${t.description}`} onClick={() => onEdit?.(t.id)}>
                         <Pencil size={16} />
                       </button>
+                      {onDuplicate && (
+                        <button className="icon-button" title="Duplikat transaksi" aria-label={`Duplikat transaksi: ${t.description}`} onClick={() => onDuplicate(t.id)}>
+                          <Copy size={16} />
+                        </button>
+                      )}
                       <button className="icon-button danger" title="Hapus transaksi" aria-label={`Hapus transaksi: ${t.description}`} onClick={() => onDelete?.(t.id)}>
                         <Trash2 size={16} />
                       </button>

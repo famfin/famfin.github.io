@@ -265,8 +265,10 @@ describe("backup terenkripsi di UI", () => {
     const { container } = render(<App />);
     await screen.findByText("Dipertahankan");
     await openBackupPage(user);
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const input = container.querySelector('input[type="file"]:not([data-restore-mode])') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File([encrypted], "b.json", { type: "application/json" })] } });
+    const dlg = await screen.findByRole("alertdialog");
+    await user.click(within(dlg).getByRole("button", { name: "Pulihkan" }));
 
     const form = await screen.findByRole("form", { name: "Password backup" });
     await user.type(within(form).getByLabelText("Password backup"), "salah12345");

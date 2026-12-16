@@ -1,5 +1,6 @@
 import { db, formatRupiah, type Debt, type DebtPayment } from "./db";
 import type { ParsedDebt, ParsedPayment } from "./debtRules";
+import { buildTransaction, type ParsedTransaction } from "./transactionRules";
 
 export type DebtResult = { ok: true } | { ok: false; error: string };
 
@@ -8,12 +9,17 @@ const sumPaid = (payments: DebtPayment[]) => payments.reduce((s, p) => s + p.amo
 /**
  * Buat atau ubah catatan. Pengecekan dilakukan ULANG di dalam transaksi database: saat mengubah, pokok baru
  * tidak boleh lebih kecil dari total pembayaran yang sudah ada, dan jenis (hutang/piutang) tidak bisa diganti.
+ * Opsional: `linkedTx` ikut mencatat transaksi di rekening dalam satu transaksi database (hanya saat membuat baru).
  */
-export async function saveDebt(parsed: ParsedDebt, existingId?: string): Promise<Debt> {
-  return db.transaction("rw", db.debts, db.debtPayments, async () => {
+export async function saveDebt(parsed: ParsedDebt, existingId?: string, linkedTx?: ParsedTransaction): Promise<Debt> {
+  return db.transaction("rw", [db.debts, db.debtPayments, db.transactions], async () => {
+    const now = new Date();
     if (!existingId) {
-      const debt: Debt = { id: crypto.randomUUID(), ...parsed, createdAt: new Date() };
+      const debt: Debt = { id: crypto.randomUUID(), ...parsed, createdAt: now };
       await db.debts.add(debt);
+      if (linkedTx) {
+        await db.transactions.add(buildTransaction(linkedTx, { id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
+      }
       return debt;
     }
     const current = await db.debts.get(existingId);
@@ -28,15 +34,19 @@ export async function saveDebt(parsed: ParsedDebt, existingId?: string): Promise
 }
 
 /** Catat pembayaran. Sisa dicek ulang di dalam transaksi supaya total pembayaran tidak pernah melebihi pokok. */
-export async function addPayment(debtId: string, parsed: ParsedPayment): Promise<DebtPayment> {
-  return db.transaction("rw", db.debts, db.debtPayments, async () => {
+export async function addPayment(debtId: string, parsed: ParsedPayment, linkedTx?: ParsedTransaction): Promise<DebtPayment> {
+  return db.transaction("rw", [db.debts, db.debtPayments, db.transactions], async () => {
+    const now = new Date();
     const debt = await db.debts.get(debtId);
     if (!debt) throw new Error("Catatan ini sudah tidak ada.");
     const remaining = debt.principal - sumPaid(await db.debtPayments.where("debtId").equals(debtId).toArray());
     if (parsed.amount > remaining) throw new Error(`Nominal melebihi sisa (${formatRupiah(Math.max(0, remaining))}).`);
     if (parsed.date < debt.startDate) throw new Error("Tanggal pembayaran tidak boleh sebelum tanggal mulai hutang.");
-    const payment: DebtPayment = { id: crypto.randomUUID(), debtId, ...parsed, createdAt: new Date() };
+    const payment: DebtPayment = { id: crypto.randomUUID(), debtId, ...parsed, createdAt: now };
     await db.debtPayments.add(payment);
+    if (linkedTx) {
+      await db.transactions.add(buildTransaction(linkedTx, { id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
+    }
     return payment;
   });
 }

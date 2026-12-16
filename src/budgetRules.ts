@@ -12,7 +12,12 @@ export interface BudgetRow {
   itemId: string;
   categoryId: string;
   categoryName: string;
+  /** Batas efektif bulan ini (termasuk rollover bila diaktifkan) */
   limit: number;
+  /** Batas dasar yang diatur untuk bulan ini */
+  baseLimit: number;
+  /** Sisa/defisit yang dibawa dari bulan sebelumnya (0 jika rollover nonaktif) */
+  rollover: number;
   actual: number;
   /** limit - actual; negatif = melebihi anggaran */
   remaining: number;
@@ -44,6 +49,7 @@ export function budgetAlerts(summary: BudgetSummary): BudgetRow[] {
 
 /** Pakai aritmetika integer (bukan pembagian desimal) supaya batas 80%/100% tepat. */
 export function budgetStatus(actual: number, limit: number): BudgetStatus {
+  if (limit <= 0) return actual > 0 ? "over" : "ok";
   if (actual > limit) return "over";
   if (actual * 100 >= limit * BUDGET_WARN_PERCENT) return "warn";
   return "ok";
@@ -52,33 +58,57 @@ export function budgetStatus(actual: number, limit: number): BudgetStatus {
 /**
  * Ringkasan anggaran satu bulan. Realisasi = total transaksi EXPENSE aktif (bukan di sampah)
  * pada bulan itu (zona waktu lokal). Pemasukan dan transfer tidak dihitung.
+ * Jika `rollover` aktif, sisa/lebih dari kategori yang sama di bulan sebelumnya ditambahkan ke batas bulan ini.
  */
-export function summarizeBudget(month: string, items: BudgetItem[], categories: Category[], transactions: Transaction[]): BudgetSummary {
+export function summarizeBudget(month: string, items: BudgetItem[], categories: Category[], transactions: Transaction[], rollover = false): BudgetSummary {
   const spentByCategory = new Map<string, number>();
+  const prevMonth = rollover ? shiftMonth(month, -1) : "";
+  const prevSpentByCategory = new Map<string, number>();
+
   for (const t of transactions) {
     if (t.type !== "expense" || t.deletedAt || !t.categoryId) continue;
-    if (monthKeyLocal(t.date) !== month) continue;
-    spentByCategory.set(t.categoryId, (spentByCategory.get(t.categoryId) ?? 0) + t.amount);
+    const key = monthKeyLocal(t.date);
+    if (key === month) {
+      spentByCategory.set(t.categoryId, (spentByCategory.get(t.categoryId) ?? 0) + t.amount);
+    } else if (rollover && key === prevMonth) {
+      prevSpentByCategory.set(t.categoryId, (prevSpentByCategory.get(t.categoryId) ?? 0) + t.amount);
+    }
   }
+
+  const prevLimitByCategory = rollover
+    ? new Map(items.filter(i => i.month === prevMonth).map(i => [i.categoryId, i.limit]))
+    : new Map<string, number>();
 
   const nameOf = (id: string) => categories.find(c => c.id === id)?.name ?? "(kategori tidak ditemukan)";
   const monthItems = items.filter(i => i.month === month);
 
   const rows: BudgetRow[] = monthItems.map(i => {
     const actual = spentByCategory.get(i.categoryId) ?? 0;
+    const prevLimit = prevLimitByCategory.get(i.categoryId);
+    const rolloverDelta = rollover && prevLimit !== undefined
+      ? prevLimit - (prevSpentByCategory.get(i.categoryId) ?? 0)
+      : 0;
+    const limit = Math.max(0, i.limit + rolloverDelta);
+    const percent = limit > 0 ? Math.round((actual / limit) * 100) : actual > 0 ? 100 : 0;
     return {
       itemId: i.id,
       categoryId: i.categoryId,
       categoryName: nameOf(i.categoryId),
-      limit: i.limit,
+      limit,
+      baseLimit: i.limit,
+      rollover: rolloverDelta,
       actual,
-      remaining: i.limit - actual,
-      percent: Math.round((actual / i.limit) * 100),
-      status: budgetStatus(actual, i.limit)
+      remaining: limit - actual,
+      percent,
+      status: budgetStatus(actual, limit)
     };
   });
   // Yang paling mendesak (pemakaian tertinggi) di atas.
-  rows.sort((a, b) => b.actual / b.limit - a.actual / a.limit || a.categoryName.localeCompare(b.categoryName, "id"));
+  rows.sort((a, b) => {
+    const ra = a.limit > 0 ? a.actual / a.limit : a.actual > 0 ? Number.POSITIVE_INFINITY : 0;
+    const rb = b.limit > 0 ? b.actual / b.limit : b.actual > 0 ? Number.POSITIVE_INFINITY : 0;
+    return rb - ra || a.categoryName.localeCompare(b.categoryName, "id");
+  });
 
   const budgeted = new Set(monthItems.map(i => i.categoryId));
   const unbudgeted: UnbudgetedRow[] = [...spentByCategory.entries()]

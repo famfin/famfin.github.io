@@ -4,6 +4,7 @@ import { constantTimeEqual, fromBase64, pbkdf2Bits, randomBytes, toBase64 } from
 // database tetap tersimpan polos di IndexedDB. PIN disimpan sebagai hash PBKDF2 + salt, bukan teks asli.
 const PIN_KEY = "family_finance_pin";
 const FAIL_KEY = "family_finance_pin_fail";
+const BIO_CRED_KEY = "famfin_biometric_cred_id";
 
 export const PIN_LENGTH = 6;
 export const PIN_ITERATIONS = 210_000;
@@ -46,10 +47,11 @@ export async function setPin(pin: string, iterations: number = PIN_ITERATIONS): 
   drop(FAIL_KEY);
 }
 
-/** Matikan PIN. Pemanggil WAJIB sudah memverifikasi PIN lama lewat verifyPin. */
+/** Matikan PIN (dan biometrik terkait). Pemanggil WAJIB sudah memverifikasi PIN lama lewat verifyPin. */
 export function removePin(): void {
   drop(PIN_KEY);
   drop(FAIL_KEY);
+  drop(BIO_CRED_KEY);
 }
 
 function readFails(): FailState {
@@ -90,4 +92,58 @@ export async function verifyPin(pin: string, now: number = Date.now()): Promise<
   const waitSec = fails >= FREE_ATTEMPTS ? Math.min(MAX_LOCK_SECONDS, BASE_LOCK_SECONDS * 2 ** (fails - FREE_ATTEMPTS)) : 0;
   write(FAIL_KEY, JSON.stringify({ fails, lockedUntil: waitSec > 0 ? now + waitSec * 1000 : 0 } satisfies FailState));
   return { ok: false, reason: "wrong", attemptsLeft: Math.max(0, FREE_ATTEMPTS - fails), waitSec };
+}
+
+// ---------- Buka kunci biometrik perangkat (WebAuthn platform authenticator) ----------
+
+export const hasBiometricUnlock = (): boolean => Boolean(read(BIO_CRED_KEY));
+export const removeBiometricUnlock = (): void => drop(BIO_CRED_KEY);
+
+export async function isBiometricSupported(): Promise<boolean> {
+  if (typeof window === "undefined" || typeof PublicKeyCredential === "undefined") return false;
+  if (typeof navigator === "undefined" || !navigator.credentials?.create || !navigator.credentials?.get) return false;
+  try {
+    if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== "function") return false;
+    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch {
+    return false;
+  }
+}
+
+export async function registerBiometricUnlock(): Promise<boolean> {
+  if (!(await isBiometricSupported())) return false;
+  const challenge = new Uint8Array(randomBytes(32)).buffer as ArrayBuffer;
+  const userId = new Uint8Array(randomBytes(16)).buffer as ArrayBuffer;
+  const cred = await navigator.credentials.create({
+    publicKey: {
+      challenge,
+      rp: { name: "FamFin" },
+      user: { id: userId, name: "famfin-local", displayName: "Pengguna FamFin" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+      timeout: 60_000
+    }
+  });
+  if (!cred || !("rawId" in cred)) return false;
+  const rawId = new Uint8Array((cred as PublicKeyCredential).rawId);
+  write(BIO_CRED_KEY, toBase64(rawId));
+  return true;
+}
+
+export async function verifyBiometricUnlock(): Promise<boolean> {
+  const idB64 = read(BIO_CRED_KEY);
+  if (!idB64 || !(await isBiometricSupported())) return false;
+  const challenge = new Uint8Array(randomBytes(32)).buffer as ArrayBuffer;
+  const credId = new Uint8Array(fromBase64(idB64)).buffer as ArrayBuffer;
+  const assertion = await navigator.credentials.get({
+    publicKey: {
+      challenge,
+      allowCredentials: [{ type: "public-key", id: credId, transports: ["internal"] }],
+      userVerification: "required",
+      timeout: 60_000
+    }
+  });
+  if (!assertion) return false;
+  drop(FAIL_KEY);
+  return true;
 }

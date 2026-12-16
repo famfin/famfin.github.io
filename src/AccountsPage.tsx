@@ -1,20 +1,22 @@
 import { Archive, ArchiveRestore, Pencil, Plus, Wallet } from "lucide-react";
 import { ACCOUNT_TYPE_LABEL } from "./accountRules";
-import { formatRupiah, type calculateBalances } from "./db";
+import { displayMoney } from "./components";
+import { type calculateBalances } from "./db";
 
-const money = formatRupiah;
 type BalancedAccount = ReturnType<typeof calculateBalances>[number];
 
 interface Props {
   activeBalances: BalancedAccount[];
   archivedBalances: BalancedAccount[];
+  hideBalances?: boolean;
   onAdd: () => void;
   onEdit: (account: BalancedAccount) => void;
   onArchive: (account: BalancedAccount) => void;
   onUnarchive: (id: string) => void;
 }
 
-export function AccountsPage({ activeBalances, archivedBalances, onAdd, onEdit, onArchive, onUnarchive }: Props) {
+export function AccountsPage({ activeBalances, archivedBalances, hideBalances = false, onAdd, onEdit, onArchive, onUnarchive }: Props) {
+  const showMoney = (n: number) => displayMoney(n, hideBalances);
   return (
     <section className="content">
       <div className="section-heading">
@@ -27,9 +29,9 @@ export function AccountsPage({ activeBalances, archivedBalances, onAdd, onEdit, 
             <div className="account-avatar large"><Wallet /></div>
             <span className="muted">{ACCOUNT_TYPE_LABEL[a.type]}</span>
             <h3>{a.name}</h3>
-            <strong>{money(a.balance)}</strong>
+            <strong>{showMoney(a.balance)}</strong>
             <small>Saldo saat ini</small>
-            <div className="muted small-text">Saldo awal: {money(a.initialBalance)}</div>
+            <div className="muted small-text">Saldo awal: {showMoney(a.initialBalance)}</div>
             <div className="card-actions">
               <button className="secondary-button small" onClick={() => onEdit(a)}><Pencil size={13} /> Edit</button>
               <button className="secondary-button small" onClick={() => onArchive(a)}><Archive size={13} /> Arsipkan</button>

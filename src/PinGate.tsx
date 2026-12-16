@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Lock } from "lucide-react";
+import { Fingerprint, Lock } from "lucide-react";
 import { APP_NAME } from "./brand";
-import { PIN_LENGTH, RELOCK_AFTER_MS, hasPin, lockWaitSeconds, verifyPin } from "./pinLock";
+import { PIN_LENGTH, RELOCK_AFTER_MS, hasBiometricUnlock, hasPin, isBiometricSupported, lockWaitSeconds, verifyBiometricUnlock, verifyPin } from "./pinLock";
 
 /** Menutup seluruh aplikasi dengan layar PIN. Saat terkunci, isi aplikasi TIDAK dirender sama sekali. */
 export function PinGate({ children }: { children: ReactNode }) {
@@ -31,12 +31,33 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
   const [error, setError] = useState("");
   const [wait, setWait] = useState(() => lockWaitSeconds());
   const [busy, setBusy] = useState(false);
+  const [canBiometric, setCanBiometric] = useState(false);
+
+  useEffect(() => {
+    if (!hasBiometricUnlock()) return;
+    void isBiometricSupported().then(ok => setCanBiometric(ok));
+  }, []);
 
   useEffect(() => {
     if (wait <= 0) return;
     const t = setInterval(() => setWait(lockWaitSeconds()), 1000);
     return () => clearInterval(t);
   }, [wait]);
+
+  async function tryBiometric() {
+    if (busy || wait > 0) return;
+    setBusy(true);
+    setError("");
+    try {
+      const ok = await verifyBiometricUnlock();
+      if (ok) { onUnlock(); return; }
+      setError("Verifikasi biometrik gagal. Gunakan PIN.");
+    } catch {
+      setError("Verifikasi biometrik dibatalkan. Gunakan PIN.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(value: string) {
     if (busy || wait > 0) return;
@@ -73,6 +94,11 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
         {wait > 0 && <div className="form-error" role="alert">Terlalu banyak percobaan salah. Coba lagi dalam {wait} detik.</div>}
         {wait <= 0 && error && <div className="form-error" role="alert">{error}</div>}
         <button className="primary-button" type="submit" disabled={wait > 0 || busy || pin.length !== PIN_LENGTH}>Buka</button>
+        {canBiometric && (
+          <button type="button" className="secondary-button" disabled={wait > 0 || busy} onClick={() => void tryBiometric()}>
+            <Fingerprint size={17} /> Buka dengan biometrik
+          </button>
+        )}
         <small className="muted">Lupa PIN? Tidak ada reset. Hapus data situs di pengaturan browser, lalu restore dari file backup.</small>
       </form>
     </main>

@@ -22,6 +22,7 @@ interface Props {
   onShowTrash: (show: boolean) => void;
   onAdd: () => void;
   onEdit: (id: string) => void;
+  onDuplicate?: (id: string) => void;
   onDelete: (id: string) => void;
   onRestore: (id: string) => void;
   onPurge: (id: string) => void;
@@ -30,7 +31,7 @@ interface Props {
 
 export function TransactionsPage({
   filter, onFilterChange, live, trash, accounts, categories, showTrash, periodKey, periodLabel,
-  onShowTrash, onAdd, onEdit, onDelete, onRestore, onPurge, onEmptyTrash
+  onShowTrash, onAdd, onEdit, onDuplicate, onDelete, onRestore, onPurge, onEmptyTrash
 }: Props) {
   const advancedCount = [filter.type !== "all", filter.accountId, filter.categoryId, filter.from, filter.to].filter(Boolean).length;
   // Kalau filter lanjutan masih aktif waktu halaman dibuka lagi, panelnya langsung terbuka supaya terlihat apa yang menyaring.
@@ -174,6 +175,7 @@ export function TransactionsPage({
           categories={categories}
           emptyText={active ? "Tidak ada transaksi yang cocok dengan filter." : "Belum ada transaksi."}
           onEdit={onEdit}
+          onDuplicate={onDuplicate}
           onDelete={onDelete}
         />
       )}

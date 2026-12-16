@@ -43,7 +43,7 @@
   --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);
 }
 @media(prefers-color-scheme:dark){
-  :root{
+  :root:not([data-theme="light"]){
     --bg:#0b1413;
     --glow-a:rgba(20,184,166,.20);--glow-b:rgba(251,146,100,.12);--glow-c:rgba(129,140,248,.14);
     --dot:rgba(150,230,215,.13);
@@ -71,6 +71,35 @@
     --g-bar:linear-gradient(90deg,#2dd4bf,#7ff0dc);
   }
 }
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0b1413;
+  --glow-a:rgba(20,184,166,.20);--glow-b:rgba(251,146,100,.12);--glow-c:rgba(129,140,248,.14);
+  --dot:rgba(150,230,215,.13);
+
+  --surface:rgba(24,40,38,.72);--surface-solid:#16262a;--surface-2:rgba(150,230,215,.07);--surface-hover:rgba(32,52,49,.88);
+  --glass:rgba(14,26,25,.70);--modal:rgba(20,34,33,.92);--field:rgba(150,230,215,.06);
+  --border:rgba(150,230,215,.12);--border-strong:rgba(150,230,215,.24);--edge:rgba(255,255,255,.07);
+  --shadow:0 12px 34px -14px rgba(0,0,0,.65);--shadow-lg:0 30px 90px -20px rgba(0,0,0,.8);
+  --scrim:rgba(2,8,8,.62);
+
+  --text:#e8f3f0;--text-2:#aabfba;--text-3:#8aa19d;
+
+  --primary:#2dd4bf;--primary-text:#5eead4;--primary-soft:rgba(45,212,191,.13);--primary-glow:rgba(45,212,191,.40);
+  --on-primary:#03231f;--grad-primary:linear-gradient(135deg,#5eead4 0%,#2dd4bf 55%,#34d3a0 100%);
+  --grad-brand:linear-gradient(135deg,#2dd4bf,#5eead4 55%,#ffb48a);
+  --hero:linear-gradient(135deg,#0a3f3b 0%,#0d6a61 55%,#169482 100%);--hero-warm:rgba(255,160,110,.34);
+
+  --income:#4ade9f;--income-bg:rgba(74,222,159,.14);
+  --expense:#ff8d7d;--expense-bg:rgba(255,141,125,.14);
+  --transfer:#a9b6ff;--transfer-bg:rgba(169,182,255,.14);
+  --warn:#fbc15f;--warn-bg:rgba(251,193,95,.13);--warn-line:rgba(251,193,95,.30);
+  --info:#85c8f7;--info-bg:rgba(133,200,247,.13);
+  --g-ok:linear-gradient(90deg,#27c98d,#86f0c5);--g-warn:linear-gradient(90deg,#e8b030,#fbd97a);
+  --g-over:linear-gradient(90deg,#f06a5b,#ffa090);--g-info:linear-gradient(90deg,#3d95d6,#8fd0fa);
+  --g-bar:linear-gradient(90deg,#2dd4bf,#7ff0dc);
+}
+:root[data-theme="light"]{color-scheme:light}
 
 *{box-sizing:border-box}
 html{background:var(--bg);-webkit-text-size-adjust:100%}
@@ -507,4 +536,57 @@ button,a,label,select,.nav-item,.cat-tx-row{-webkit-tap-highlight-color:transpar
 body.menu-open{overflow:hidden}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
+}
+
+/* ---------- Fitur lanjutan: AmountField, ConfirmDialog, BottomNav, Rollover, Tema & Cetak ---------- */
+.amount-field{margin-bottom:14px}
+.amount-field .field{margin-bottom:6px}
+.amount-assist{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.amount-preview{font-size:11px;font-weight:700;color:var(--primary-text);font-variant-numeric:tabular-nums}
+.quick-chips{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.chip-button{border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text-2);font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px}
+@media(hover:hover){.chip-button:hover{border-color:var(--primary);color:var(--primary-text);background:var(--primary-soft)}}
+
+.confirm-head{display:flex;align-items:center;gap:12px}
+.confirm-badge{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--warn-bg);color:var(--warn);flex:none}
+.confirm-badge.danger{background:var(--expense-bg);color:var(--expense)}
+.confirm-message{margin:0 0 6px;font-size:13px;line-height:1.55;color:var(--text-2)}
+.primary-button.danger-button{background:var(--expense);color:#fff;box-shadow:none}
+
+.account-row.interactive,.transaction-row.interactive{width:100%;background:transparent;border:0;border-top:1px solid var(--border);text-align:left;padding:11px 6px;border-radius:10px;cursor:pointer}
+.account-row.interactive:first-of-type,.transaction-row.interactive:first-of-type{border-top:0}
+@media(hover:hover){.account-row.interactive:hover,.transaction-row.interactive:hover{background:var(--primary-soft)}}
+
+.budget-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.budget-toolbar .month-switch{margin:0}
+.toggle-pill{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface);font-size:12px;font-weight:600;color:var(--text-2);cursor:pointer}
+.toggle-pill input{accent-color:var(--primary);width:15px;height:15px;margin:0}
+
+.trend-cat-select{border:1px solid var(--border-strong);border-radius:10px;padding:6px 10px;font-size:11px;background:var(--field);color:var(--text);max-width:210px}
+.cat-bar.income-bar>span{background:var(--g-ok)}
+
+.linked-tx-box{margin:4px 0 14px;padding:12px 13px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border)}
+.checkbox-field{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;color:var(--text-2);cursor:pointer}
+.checkbox-field input{accent-color:var(--primary);width:16px;height:16px;margin:0}
+.linked-tx-fields{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.linked-tx-fields .field{margin:0}
+
+.theme-switch{margin:0;flex:none}
+.theme-switch button{padding:7px 10px}
+
+.bottom-nav{position:fixed;inset:auto 0 0 0;z-index:18;display:grid;grid-template-columns:repeat(5,1fr);background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.4);backdrop-filter:blur(22px) saturate(1.4);border-top:1px solid var(--border);padding:6px 6px calc(6px + var(--safe-b))}
+.bottom-nav-item{border:0;background:transparent;color:var(--text-3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;border-radius:12px;font-size:10px;font-weight:700}
+.bottom-nav-item.active{color:var(--primary-text);background:var(--primary-soft)}
+.has-bottom-nav .content{padding-bottom:calc(88px + var(--safe-b))}
+
+@media(max-width:720px){
+  .linked-tx-fields{grid-template-columns:1fr}
+}
+
+@media print{
+  body::before,body::after,.print-hide,.bottom-nav{display:none!important}
+  .main{margin-left:0!important}
+  .content{padding:0!important;max-width:none!important}
+  .panel,.summary-card{box-shadow:none!important;background:#fff!important;border:1px solid #d4d4d4!important;break-inside:avoid}
+  .cat-tx{display:block}
 }

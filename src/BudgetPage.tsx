@@ -9,6 +9,8 @@ interface Props {
   month: string;
   isCurrentMonth: boolean;
   summary: BudgetSummary;
+  rollover: boolean;
+  onToggleRollover: (on: boolean) => void;
   /** Ada anggaran di bulan sebelumnya yang belum ada di bulan ini */
   copyableCount: number;
   canAdd: boolean;
@@ -38,7 +40,13 @@ export function BudgetPage(p: Props) {
         </div>
       </div>
 
-      <MonthSwitch month={p.month} isCurrentMonth={p.isCurrentMonth} onShift={p.onShiftMonth} onGoCurrent={p.onGoCurrent} />
+      <div className="budget-toolbar">
+        <MonthSwitch month={p.month} isCurrentMonth={p.isCurrentMonth} onShift={p.onShiftMonth} onGoCurrent={p.onGoCurrent} />
+        <label className="toggle-pill">
+          <input type="checkbox" checked={p.rollover} onChange={e => p.onToggleRollover(e.target.checked)} />
+          <span>Rollover sisa bulan lalu</span>
+        </label>
+      </div>
 
       <div className="summary-grid">
         <div className="summary-card"><div className="card-top"><span>Total anggaran</span></div><strong>{money(s.totalLimit)}</strong><small>{s.rows.length} kategori</small></div>
@@ -79,6 +87,13 @@ export function BudgetPage(p: Props) {
                   <span>{money(r.actual)} dari {money(r.limit)} · {r.percent}%</span>
                   <span className={r.remaining < 0 ? "negative" : ""}>{r.remaining >= 0 ? `Sisa ${money(r.remaining)}` : `Lebih ${money(-r.remaining)}`}</span>
                 </div>
+                {r.rollover !== 0 && (
+                  <div className="budget-meta">
+                    <span className="muted">
+                      Batas dasar {money(r.baseLimit)} · {r.rollover > 0 ? `rollover +${money(r.rollover)}` : `defisit lalu −${money(-r.rollover)}`}
+                    </span>
+                  </div>
+                )}
               </div>
             );
           })}

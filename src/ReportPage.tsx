@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { ChevronDown, Download, Pencil } from "lucide-react";
-import { formatRupiah, type Account, type Transaction } from "./db";
+import { ChevronDown, Download, Pencil, Printer } from "lucide-react";
+import { formatRupiah, type Account, type Category, type Transaction } from "./db";
 import { monthLabel, monthLabelShort, shiftMonth } from "./budgetRules";
 import { getPeriodStartDay, monthKeyLocal } from "./dateUtils";
-import { changePercent, expensesOfCategory, savingsRate, trimLeadingEmpty, type CategoryComparison, type CategoryChange, type MonthTotals, type Pace } from "./reportRules";
+import {
+  buildCategoryTrend, changePercent, expensesOfCategory, incomesOfCategory, savingsRate, trimLeadingEmpty,
+  type CategoryChange, type CategoryComparison, type CategorySlice, type MonthTotals, type Pace
+} from "./reportRules";
 import { Empty, MonthSwitch } from "./components";
 
 const money = formatRupiah;
@@ -15,10 +18,12 @@ interface Props {
   totals: MonthTotals;
   trend: MonthTotals[];
   comparison: CategoryComparison;
+  incomeSummary: { slices: CategorySlice[]; total: number };
   pace: Pace | null;
   /** Transaksi aktif (tanpa sampah) untuk rincian per kategori dan ekspor. */
   transactions: Transaction[];
   accounts: Account[];
+  categories: Category[];
   hasAnyData: boolean;
   onShiftMonth: (delta: number) => void;
   onGoCurrent: () => void;
@@ -36,27 +41,35 @@ function deltaText(sl: CategoryChange): { text: string; tone: "up" | "down" | "s
 }
 
 export function ReportPage(p: Props) {
-  const { totals: t, comparison: cmp, pace } = p;
+  const { totals: t, comparison: cmp, pace, incomeSummary } = p;
   const [openCat, setOpenCat] = useState<string | null>(null);
+  const [openIncCat, setOpenIncCat] = useState<string | null>(null);
+  const [trendCategoryId, setTrendCategoryId] = useState<string>("");
   const rate = savingsRate(t.income, t.net);
   const prevMonth = shiftMonth(p.month, -1);
   // Periode berjalan dibandingkan dengan jumlah hari yang sama di periode lalu (cmp.sameDays), bukan dengan periode penuh.
   const expenseChange = changePercent(t.expense, cmp.previousTotal);
   const trend = trimLeadingEmpty(p.trend);
   const trendMax = Math.max(1, ...trend.flatMap(m => [m.income, m.expense]));
+  const selectedCat = trendCategoryId ? p.categories.find(c => c.id === trendCategoryId) : undefined;
+  const catTrend = selectedCat ? buildCategoryTrend(p.month, 6, selectedCat.id, selectedCat.type, p.transactions) : null;
+  const catTrendMax = catTrend ? Math.max(1, ...catTrend.map(pt => pt.amount)) : 1;
   const unit = getPeriodStartDay() > 1 ? "periode" : "bulan";
   const hasPeriodTx = p.transactions.some(x => monthKeyLocal(x.date) === p.month);
   const showDeltas = cmp.previousTotal > 0;
   const accountName = (id: string) => p.accounts.find(a => a.id === id)?.name ?? "—";
-  const bar = (v: number) => `${Math.max(3, (v / trendMax) * 100)}%`;
+  const bar = (v: number, max = trendMax) => `${Math.max(3, (v / max) * 100)}%`;
 
   return (
     <section className="content">
       <div className="section-heading">
         <div><h2>Laporan</h2><p>Arus kas dan pengeluaran per kategori.</p></div>
-        <div className="heading-actions">
+        <div className="heading-actions print-hide">
           <button className="secondary-button" onClick={p.onExportCsv} disabled={!hasPeriodTx} title={hasPeriodTx ? "Unduh transaksi periode ini sebagai CSV" : "Belum ada transaksi di periode ini"}>
             <Download size={15} /> Unduh CSV
+          </button>
+          <button type="button" className="secondary-button" onClick={() => window.print()} disabled={!p.hasAnyData} title="Cetak ringkasan atau simpan sebagai PDF">
+            <Printer size={15} /> Cetak / PDF
           </button>
         </div>
       </div>
@@ -114,22 +127,53 @@ export function ReportPage(p: Props) {
 
           <div className="two-column report-columns">
             <div className="panel">
-              <div className="panel-heading"><div><h3>Tren {unit}</h3><p>Pemasukan dan pengeluaran, sampai 6 {unit} terakhir</p></div></div>
-              <div className="trend-legend" aria-hidden="true"><span><i className="dot in" /> Masuk</span><span><i className="dot out" /> Keluar</span></div>
-              {trend.map(m => (
-                <div className={`trend-row ${m.month === p.month ? "selected" : ""}`} key={m.month} role="group" aria-label={`Tren ${monthLabelShort(m.month)}`}>
-                  <div className="trend-label">{monthLabelShort(m.month)}</div>
-                  <div className="trend-bars" aria-hidden="true">
-                    {m.income > 0 && <div className="bar in" style={{ width: bar(m.income) }} />}
-                    {m.expense > 0 && <div className="bar out" style={{ width: bar(m.expense) }} />}
+              <div className="panel-heading">
+                <div><h3>Tren {unit}</h3><p>{selectedCat ? `Kategori ${selectedCat.name} · 6 ${unit} terakhir` : `Pemasukan dan pengeluaran, sampai 6 ${unit} terakhir`}</p></div>
+                {p.categories.length > 0 && (
+                  <select className="trend-cat-select print-hide" aria-label="Pilih kategori untuk tren" value={trendCategoryId} onChange={e => setTrendCategoryId(e.target.value)}>
+                    <option value="">Semua (Masuk & Keluar)</option>
+                    {p.categories.map(c => (
+                      <option key={c.id} value={c.id}>{c.name} ({c.type === "income" ? "Masuk" : "Keluar"})</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              {catTrend && selectedCat ? (
+                <>
+                  <div className="trend-legend" aria-hidden="true">
+                    <span><i className={`dot ${selectedCat.type === "income" ? "in" : "out"}`} /> {selectedCat.name}</span>
                   </div>
-                  <div className="trend-nums">
-                    <span>Masuk {money(m.income)}</span>
-                    <span>Keluar {money(m.expense)}</span>
-                    <b className={m.net < 0 ? "negative" : ""}>{m.net < 0 ? "Defisit" : "Surplus"} {money(Math.abs(m.net))}</b>
-                  </div>
-                </div>
-              ))}
+                  {catTrend.map(pt => (
+                    <div className={`trend-row ${pt.month === p.month ? "selected" : ""}`} key={pt.month} role="group" aria-label={`Tren kategori ${monthLabelShort(pt.month)}`}>
+                      <div className="trend-label">{monthLabelShort(pt.month)}</div>
+                      <div className="trend-bars" aria-hidden="true">
+                        {pt.amount > 0 && <div className={`bar ${selectedCat.type === "income" ? "in" : "out"}`} style={{ width: bar(pt.amount, catTrendMax) }} />}
+                      </div>
+                      <div className="trend-nums">
+                        <b>{money(pt.amount)}</b>
+                      </div>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <div className="trend-legend" aria-hidden="true"><span><i className="dot in" /> Masuk</span><span><i className="dot out" /> Keluar</span></div>
+                  {trend.map(m => (
+                    <div className={`trend-row ${m.month === p.month ? "selected" : ""}`} key={m.month} role="group" aria-label={`Tren ${monthLabelShort(m.month)}`}>
+                      <div className="trend-label">{monthLabelShort(m.month)}</div>
+                      <div className="trend-bars" aria-hidden="true">
+                        {m.income > 0 && <div className="bar in" style={{ width: bar(m.income) }} />}
+                        {m.expense > 0 && <div className="bar out" style={{ width: bar(m.expense) }} />}
+                      </div>
+                      <div className="trend-nums">
+                        <span>Masuk {money(m.income)}</span>
+                        <span>Keluar {money(m.expense)}</span>
+                        <b className={m.net < 0 ? "negative" : ""}>{m.net < 0 ? "Defisit" : "Surplus"} {money(Math.abs(m.net))}</b>
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
 
             <div className="panel">
@@ -174,6 +218,38 @@ export function ReportPage(p: Props) {
               })}
             </div>
           </div>
+
+          {incomeSummary.slices.length > 0 && (
+            <div className="panel">
+              <div className="panel-heading"><div><h3>Pemasukan per kategori</h3><p>{monthLabel(p.month)} · total {money(incomeSummary.total)}</p></div></div>
+              {incomeSummary.slices.map(sl => {
+                const open = openIncCat === sl.categoryId;
+                const items = open ? incomesOfCategory(p.month, sl.categoryId, p.transactions) : [];
+                return (
+                  <div className="cat-row" key={sl.categoryId} role="group" aria-label={`Pemasukan ${sl.name}`}>
+                    <button type="button" className="cat-toggle" aria-expanded={open} onClick={() => setOpenIncCat(open ? null : sl.categoryId)}>
+                      <div className="cat-head"><strong><ChevronDown size={14} className={`cat-chevron ${open ? "open" : ""}`} />{sl.name}</strong><span>{money(sl.amount)} · {Math.round(sl.percent)}%</span></div>
+                      <div className="cat-bar income-bar" aria-hidden="true"><span style={{ width: `${sl.percent}%` }} /></div>
+                    </button>
+                    {open && (
+                      <ul className="cat-tx" aria-label={`Transaksi ${sl.name}`}>
+                        {items.map(x => (
+                          <li key={x.id}>
+                            <button type="button" className="cat-tx-row" aria-label={`Edit transaksi: ${x.description || "tanpa keterangan"}`} title="Ketuk untuk edit" onClick={() => p.onEditTransaction(x.id)}>
+                              <span className="cat-tx-date">{dateShort.format(x.date)}</span>
+                              <span className="cat-tx-desc">{x.description || "(tanpa keterangan)"}<small>{accountName(x.accountId)}</small></span>
+                              <b>{money(x.amount)}</b>
+                              <Pencil size={13} className="cat-tx-edit" aria-hidden="true" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </>
       )}
     </section>

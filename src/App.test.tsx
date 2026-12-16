@@ -195,8 +195,9 @@ describe("hapus lunak + urungkan + sampah", () => {
     await user.click(screen.getByRole("button", { name: "Hapus transaksi: Makan siang" }));
     await user.click(await screen.findByRole("button", { name: /Sampah \(1\)/ }));
     await user.click(await screen.findByRole("button", { name: "Hapus permanen: Makan siang" }));
+    const purgeDlg = await screen.findByRole("alertdialog");
+    await user.click(within(purgeDlg).getByRole("button", { name: "Hapus permanen" }));
     expect(await screen.findByText("Sampah kosong.")).toBeTruthy();
-    expect(confirm).toHaveBeenCalled();
     expect(await db.transactions.count()).toBe(0);
   });
 
@@ -206,8 +207,9 @@ describe("hapus lunak + urungkan + sampah", () => {
     await renderApp();
     await openPage(user, "Transaksi");
     await user.click(await screen.findByRole("button", { name: /Sampah \(1\)/ }));
-    vi.stubGlobal("confirm", vi.fn(() => false));
     await user.click(await screen.findByRole("button", { name: "Hapus permanen: Kopi" }));
+    const purgeDlg = await screen.findByRole("alertdialog");
+    await user.click(within(purgeDlg).getByRole("button", { name: "Batal" }));
     expect(await db.transactions.count()).toBe(1);
   });
 
@@ -222,6 +224,8 @@ describe("hapus lunak + urungkan + sampah", () => {
     await openPage(user, "Transaksi");
     await user.click(await screen.findByRole("button", { name: /Sampah \(2\)/ }));
     await user.click(await screen.findByRole("button", { name: /Kosongkan sampah/ }));
+    const emptyDlg = await screen.findByRole("alertdialog");
+    await user.click(within(emptyDlg).getByRole("button", { name: "Kosongkan sampah" }));
     expect(await screen.findByText("Sampah kosong.")).toBeTruthy();
     expect((await db.transactions.toArray()).map(t => t.id)).toEqual(["aktif"]);
   });

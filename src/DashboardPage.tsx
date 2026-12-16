@@ -1,11 +1,12 @@
 import { ArrowLeftRight, TrendingDown, TrendingUp, Wallet } from "lucide-react";
-import { Empty, TransactionRow } from "./components";
-import { formatRupiah, type Account, type Category, type Transaction, type calculateBalances } from "./db";
+import { Empty, TransactionRow, displayMoney } from "./components";
+import { formatRupiah, type Account, type Category, type Debt, type RecurringRule, type Transaction, type calculateBalances } from "./db";
 import { ACCOUNT_TYPE_LABEL } from "./accountRules";
 import { BUDGET_STATUS_LABEL, type BudgetRow } from "./budgetRules";
+import type { DebtProgress } from "./debtRules";
 import { describeDue, type upcomingBills } from "./recurringRules";
 import { formatDateKey } from "./RecurringPage";
-import type { RecurringRule } from "./db";
+import { debtGroupLabel } from "./DebtPage";
 
 const money = formatRupiah;
 const MAX_ALERTS = 5;
@@ -14,20 +15,30 @@ interface Props {
   totalBalance: number;
   income: number;
   expense: number;
+  hideBalances: boolean;
   /** "bulan ini" atau "periode ini" */
   periodWord: string;
   activeBalances: ReturnType<typeof calculateBalances>;
   upcoming: ReturnType<typeof upcomingBills>;
   /** Anggaran periode berjalan yang hampir habis / melebihi (urut paling mendesak dulu) */
   alerts: BudgetRow[];
+  debtAttention: { debt: Debt; progress: DebtProgress }[];
   live: Transaction[];
   accounts: Account[];
   categories: Category[];
-  onNavigate: (page: "bills" | "accounts" | "transactions" | "budgets") => void;
+  onNavigate: (page: "bills" | "accounts" | "transactions" | "budgets" | "debts") => void;
   onPay: (rule: RecurringRule) => void;
+  onPayDebt: (debt: Debt) => void;
+  onEditTransaction: (id: string) => void;
+  onSelectAccount: (accountId: string) => void;
 }
 
-export function DashboardPage({ totalBalance, income, expense, periodWord, activeBalances, upcoming, alerts, live, accounts, categories, onNavigate, onPay }: Props) {
+export function DashboardPage({
+  totalBalance, income, expense, hideBalances, periodWord, activeBalances, upcoming, alerts, debtAttention,
+  live, accounts, categories, onNavigate, onPay, onPayDebt, onEditTransaction, onSelectAccount
+}: Props) {
+  const showMoney = (n: number) => displayMoney(n, hideBalances);
+
   return (
     <section className="content">
       <div className="welcome-row">
@@ -35,10 +46,10 @@ export function DashboardPage({ totalBalance, income, expense, periodWord, activ
         <span className="date-chip">{new Intl.DateTimeFormat("id-ID", { dateStyle: "long" }).format(new Date())}</span>
       </div>
       <div className="summary-grid">
-        <div className="summary-card balance-card"><div className="card-top"><span>Total saldo</span><Wallet size={19} /></div><strong>{money(totalBalance)}</strong><small>Gabungan rekening aktif</small></div>
-        <div className="summary-card"><div className="card-top"><span>Pemasukan {periodWord}</span><span className="metric-icon income"><TrendingUp size={18} /></span></div><strong>{money(income)}</strong><small className="positive">Uang masuk</small></div>
-        <div className="summary-card"><div className="card-top"><span>Pengeluaran {periodWord}</span><span className="metric-icon expense"><TrendingDown size={18} /></span></div><strong>{money(expense)}</strong><small className="negative">Uang keluar</small></div>
-        <div className="summary-card"><div className="card-top"><span>Selisih {periodWord}</span><span className="metric-icon neutral"><ArrowLeftRight size={18} /></span></div><strong>{money(income - expense)}</strong><small>Net cash flow</small></div>
+        <div className="summary-card balance-card"><div className="card-top"><span>Total saldo</span><Wallet size={19} /></div><strong>{showMoney(totalBalance)}</strong><small>Gabungan rekening aktif</small></div>
+        <div className="summary-card"><div className="card-top"><span>Pemasukan {periodWord}</span><span className="metric-icon income"><TrendingUp size={18} /></span></div><strong>{showMoney(income)}</strong><small className="positive">Uang masuk</small></div>
+        <div className="summary-card"><div className="card-top"><span>Pengeluaran {periodWord}</span><span className="metric-icon expense"><TrendingDown size={18} /></span></div><strong>{showMoney(expense)}</strong><small className="negative">Uang keluar</small></div>
+        <div className="summary-card"><div className="card-top"><span>Selisih {periodWord}</span><span className="metric-icon neutral"><ArrowLeftRight size={18} /></span></div><strong>{showMoney(income - expense)}</strong><small>Net cash flow</small></div>
       </div>
       {alerts.length > 0 && (
         <div className="panel budget-alert" role="region" aria-label="Anggaran perlu perhatian">
@@ -66,28 +77,47 @@ export function DashboardPage({ totalBalance, income, expense, periodWord, activ
           {upcoming.slice(0, 5).map(({ rule, status }) => (
             <div className="account-row" key={rule.id}>
               <div className="account-info"><strong>{rule.name}</strong><small className={status.state === "overdue" ? "negative" : ""}>{describeDue(status)} · {formatDateKey(rule.nextDueDate)}</small></div>
-              <b>{money(rule.amount)}</b>
+              <b>{showMoney(rule.amount)}</b>
               <button className="primary-button small" aria-label={`Bayar ${rule.name}`} onClick={() => onPay(rule)}>Bayar</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {debtAttention.length > 0 && (
+        <div className="panel upcoming" role="region" aria-label="Hutang & piutang perlu perhatian">
+          <div className="panel-heading"><div><h3>Hutang & piutang jatuh tempo</h3><p>Terlambat atau jatuh tempo dalam 7 hari</p></div><button className="text-button" onClick={() => onNavigate("debts")}>Lihat semua</button></div>
+          {debtAttention.slice(0, 5).map(({ debt, progress }) => (
+            <div className="account-row" key={debt.id}>
+              <div className="account-info">
+                <strong>{debtGroupLabel(debt)}</strong>
+                <small className={progress.due?.state === "overdue" ? "negative" : ""}>
+                  {progress.due ? describeDue(progress.due) : ""} · {debt.dueDate ? formatDateKey(debt.dueDate) : ""}
+                </small>
+              </div>
+              <b>{showMoney(progress.remaining)}</b>
+              <button className="primary-button small" aria-label={`Catat pembayaran ${debtGroupLabel(debt)}`} onClick={() => onPayDebt(debt)}>
+                {debt.direction === "owe" ? "Bayar" : "Terima"}
+              </button>
             </div>
           ))}
         </div>
       )}
       <div className="two-column">
         <div className="panel">
-          <div className="panel-heading"><div><h3>Saldo rekening</h3><p>Saldo tiap rekening</p></div><button className="text-button" onClick={() => onNavigate("accounts")}>Lihat semua</button></div>
+          <div className="panel-heading"><div><h3>Saldo rekening</h3><p>Ketuk rekening untuk filter transaksi</p></div><button className="text-button" onClick={() => onNavigate("accounts")}>Lihat semua</button></div>
           {activeBalances.length === 0 ? <Empty text="Belum ada rekening aktif." /> : activeBalances.map(a => (
-            <div className="account-row" key={a.id}>
+            <button type="button" className="account-row interactive" key={a.id} aria-label={`Filter transaksi rekening ${a.name}`} onClick={() => onSelectAccount(a.id)}>
               <div className="account-avatar"><Wallet size={18} /></div>
               <div className="account-info"><strong>{a.name}</strong><small>{ACCOUNT_TYPE_LABEL[a.type]}</small></div>
-              <b>{money(a.balance)}</b>
-            </div>
+              <b>{showMoney(a.balance)}</b>
+            </button>
           ))}
         </div>
         <div className="panel">
-          <div className="panel-heading"><div><h3>Transaksi terbaru</h3><p>Aktivitas keuangan terakhir</p></div><button className="text-button" onClick={() => onNavigate("transactions")}>Lihat semua</button></div>
+          <div className="panel-heading"><div><h3>Transaksi terbaru</h3><p>Ketuk baris untuk langsung edit</p></div><button className="text-button" onClick={() => onNavigate("transactions")}>Lihat semua</button></div>
           {live.length === 0
             ? <Empty text="Belum ada transaksi. Mulai catat pemasukan atau pengeluaran." />
-            : live.slice(0, 5).map(t => <TransactionRow key={t.id} tx={t} accounts={accounts} categories={categories} />)}
+            : live.slice(0, 5).map(t => <TransactionRow key={t.id} tx={t} accounts={accounts} categories={categories} hideAmount={hideBalances} onEdit={onEditTransaction} />)}
         </div>
       </div>
     </section>

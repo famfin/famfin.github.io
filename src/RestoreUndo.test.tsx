@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { db, seedDatabase } from "./db";
@@ -20,9 +20,14 @@ beforeEach(async () => {
   URL.createObjectURL = vi.fn((b: Blob | MediaSource) => { captured = b as Blob; return "blob:t"; });
   URL.revokeObjectURL = vi.fn();
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 afterEach(() => { vi.restoreAllMocks(); setPeriodStartDay(1); });
+
+async function confirmDialog(user: ReturnType<typeof userEvent.setup>, buttonName: string) {
+  const dlg = await screen.findByRole("alertdialog");
+  await user.click(within(dlg).getByRole("button", { name: buttonName }));
+  return dlg;
+}
 
 describe("restore: salinan otomatis & Urungkan di UI", () => {
   it("restore -> salinan tampil di kartu Restore; 'Urungkan restore' mengembalikan data dan bisa dibalik lewat tombol kartu", async () => {
@@ -37,29 +42,32 @@ describe("restore: salinan otomatis & Urungkan di UI", () => {
     await user.click(screen.getByRole("button", { name: "Backup & Restore" }));
     expect(screen.queryByText(/Salinan otomatis sebelum restore terakhir/)).toBeNull();
 
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]:not([data-restore-mode])')!;
     await user.upload(input, new File([backupText], "b.json", { type: "application/json" }));
+    const dlg1 = await confirmDialog(user, "Pulihkan");
+    expect(dlg1.textContent).toMatch(/disimpan otomatis/);
 
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Backup berhasil dipulihkan/));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/disimpan otomatis/));
     expect(await db.transactions.get("bakso")).toBeUndefined();
     expect((await screen.findByText(/Salinan otomatis sebelum restore terakhir/)).textContent).toMatch(/· 2 transaksi\./);
 
-    // Urungkan lewat notifikasi
+    // Urungkan lewat notifikasi (langsung menjalankan undo)
     await user.click(screen.getByRole("button", { name: "Urungkan restore" }));
+    const dlgUndo = await confirmDialog(user, "Pulihkan");
+    expect(dlgUndo.textContent).toMatch(/disimpan sebagai salinan baru/);
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Data dikembalikan ke kondisi sebelum restore/));
     expect(await db.transactions.get("bakso")).toBeDefined();
     expect((await screen.findByText(/Salinan otomatis sebelum restore terakhir/)).textContent).toMatch(/· 1 transaksi\./);
 
     // Tombol di kartu: tukar lagi (kembali ke hasil restore)
     await user.click(screen.getByRole("button", { name: "Pulihkan data sebelum restore" }));
+    const dlg2 = await confirmDialog(user, "Pulihkan");
+    expect(dlg2.textContent).toMatch(/disimpan sebagai salinan baru/);
     await waitFor(() => expect(db.transactions.get("bakso")).resolves.toBeUndefined());
-    expect(window.confirm).toHaveBeenLastCalledWith(expect.stringMatching(/disimpan sebagai salinan baru/));
   });
 
   it("menolak di konfirmasi: tidak ada yang berubah dan tidak ada salinan", async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, "confirm").mockReturnValue(false);
     await addTx("kopi", "Kopi");
     await exportBackup();
     const backupText = await captured!.text();
@@ -68,7 +76,8 @@ describe("restore: salinan otomatis & Urungkan di UI", () => {
     render(<App />);
     await screen.findByText("Rekening Bank");
     await user.click(screen.getByRole("button", { name: "Backup & Restore" }));
-    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, new File([backupText], "b.json", { type: "application/json" }));
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]:not([data-restore-mode])')!, new File([backupText], "b.json", { type: "application/json" }));
+    await confirmDialog(user, "Batal");
     expect(await db.transactions.get("bakso")).toBeDefined();
     expect(screen.queryByText(/Salinan otomatis sebelum restore terakhir/)).toBeNull();
   });
@@ -86,11 +95,13 @@ describe("restore: salinan otomatis & Urungkan di UI", () => {
     const select = () => screen.getByLabelText("Mulai tanggal") as HTMLSelectElement;
     expect(select().value).toBe("1");
 
-    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, new File([backupText], "b.json", { type: "application/json" }));
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]:not([data-restore-mode])')!, new File([backupText], "b.json", { type: "application/json" }));
+    await confirmDialog(user, "Pulihkan");
     await waitFor(() => expect(select().value).toBe("25"));
     expect(getPeriodStartDay()).toBe(25);
 
     await user.click(screen.getByRole("button", { name: "Urungkan restore" }));
+    await confirmDialog(user, "Pulihkan");
     await waitFor(() => expect(select().value).toBe("1"));
     expect(getPeriodStartDay()).toBe(1);
   });

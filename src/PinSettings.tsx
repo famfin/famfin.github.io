@@ -1,6 +1,9 @@
-import { useState } from "react";
-import { Lock, X } from "lucide-react";
-import { PIN_LENGTH, hasPin, removePin, setPin, validatePinFormat, verifyPin, type VerifyResult } from "./pinLock";
+import { useEffect, useState } from "react";
+import { Fingerprint, Lock, X } from "lucide-react";
+import {
+  PIN_LENGTH, hasBiometricUnlock, hasPin, isBiometricSupported, registerBiometricUnlock,
+  removeBiometricUnlock, removePin, setPin, validatePinFormat, verifyPin, type VerifyResult
+} from "./pinLock";
 
 type Mode = "enable" | "change" | "disable";
 const TITLE: Record<Mode, string> = { enable: "Aktifkan PIN", change: "Ubah PIN", disable: "Matikan PIN" };
@@ -15,6 +18,8 @@ const digits = (v: string) => v.replace(/\D/g, "").slice(0, PIN_LENGTH);
 
 export function PinSettings({ flash }: { flash: (text: string) => void }) {
   const [enabled, setEnabled] = useState(() => hasPin());
+  const [bioSupported, setBioSupported] = useState(false);
+  const [bioEnabled, setBioEnabled] = useState(() => hasBiometricUnlock());
   const [mode, setMode] = useState<Mode | null>(null);
   const [oldPin, setOldPin] = useState("");
   const [newPin, setNewPin] = useState("");
@@ -22,8 +27,28 @@ export function PinSettings({ flash }: { flash: (text: string) => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    void isBiometricSupported().then(setBioSupported);
+  }, []);
+
   function open(m: Mode) { setMode(m); setOldPin(""); setNewPin(""); setAgain(""); setError(""); }
   const close = () => setMode(null);
+
+  async function toggleBiometric() {
+    if (bioEnabled) {
+      removeBiometricUnlock();
+      setBioEnabled(false);
+      flash("Buka kunci biometrik dimatikan.");
+      return;
+    }
+    try {
+      const ok = await registerBiometricUnlock();
+      setBioEnabled(ok);
+      flash(ok ? "Sidik jari / biometrik perangkat diaktifkan sebagai pelengkap PIN." : "Perangkat tidak mendukung biometrik.");
+    } catch {
+      flash("Pendaftaran biometrik dibatalkan.");
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -35,7 +60,7 @@ export function PinSettings({ flash }: { flash: (text: string) => void }) {
         if (!r.ok) { setError(verifyMessage(r)); return; }
       }
       if (mode === "disable") {
-        removePin(); setEnabled(false); close(); flash("PIN dimatikan."); return;
+        removePin(); setEnabled(false); setBioEnabled(false); close(); flash("PIN dimatikan."); return;
       }
       const bad = validatePinFormat(newPin);
       if (bad) { setError(bad); return; }
@@ -67,6 +92,18 @@ export function PinSettings({ flash }: { flash: (text: string) => void }) {
           <button className="primary-button small" onClick={() => open("enable")}>Aktifkan PIN</button>
         )}
       </div>
+      {enabled && bioSupported && (
+        <div className="status-row">
+          <div className={`status-icon ${bioEnabled ? "ok" : "warn"}`}><Fingerprint size={18} /></div>
+          <div className="status-text">
+            <strong>Buka dengan biometrik perangkat</strong>
+            <small>Gunakan sidik jari / pengenalan wajah perangkat sebagai pelengkap PIN 6 angka.</small>
+          </div>
+          <button type="button" className="secondary-button small" onClick={() => void toggleBiometric()}>
+            {bioEnabled ? "Matikan" : "Aktifkan"}
+          </button>
+        </div>
+      )}
 
       {mode && (
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>

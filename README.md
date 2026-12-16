@@ -7,18 +7,20 @@ FamFin — catatan keuangan keluarga yang simpel, privat, dan gratis. Semua data
 Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di browser pada perangkat pengguna; tidak ada backend atau cloud database.
 
 ## Fitur
-- Dashboard saldo, pemasukan, pengeluaran, dan net cash flow bulan berjalan
+- Dashboard saldo, pemasukan, pengeluaran, dan net cash flow bulan berjalan; transaksi terbaru dan saldo rekening bisa langsung diketuk (edit / filter), plus panel hutang/piutang jatuh tempo dan tombol privasi sembunyikan saldo
+- Navigasi cepat bawah (Bottom Navigation) di layar HP (`<= 720px`) serta dialog konfirmasi dalam aplikasi (tanpa popup browser polos)
 - Multi-rekening: tambah, edit (nama, jenis, saldo awal), arsipkan, dan aktifkan kembali lewat form
-- Pencatatan pemasukan, pengeluaran, dan transfer
-- Anggaran bulanan per kategori pengeluaran, dibanding realisasi, plus panel peringatan di Dashboard (lihat bagian Anggaran)
-- Laporan: ringkasan bulan, tren 6 bulan, dan pengeluaran per kategori (lihat bagian Laporan)
+- Pencatatan pemasukan, pengeluaran, transfer, serta duplikat transaksi dan asisten input nominal (pratinjau ribuan & tombol `+10rb`/`+50rb`/`+100rb`/`+500rb`)
+- Anggaran bulanan per kategori pengeluaran, dibanding realisasi, opsi rollover sisa bulan lalu, plus panel peringatan di Dashboard (lihat bagian Anggaran)
+- Laporan: ringkasan bulan, tren 6 bulan (termasuk filter tren per kategori), pengeluaran & pemasukan per kategori, unduh CSV, dan cetak/simpan PDF (lihat bagian Laporan)
 - Tagihan rutin: jadwal pembayaran berulang dengan pengingat jatuh tempo (lihat bagian Tagihan rutin)
 - Tabungan: target tabungan yang terhubung ke satu rekening (lihat bagian Tabungan)
-- Hutang & piutang: catat hutang saya dan piutang saya, cicilan/pembayaran, sisa, dan jatuh tempo (lihat bagian Hutang & piutang)
+- Hutang & piutang: catat hutang saya dan piutang saya, cicilan/pembayaran, sisa, jatuh tempo, dan opsi catat otomatis ke transaksi rekening (lihat bagian Hutang & piutang)
 - Edit transaksi (jenis, nominal, tanggal, rekening, kategori, keterangan) dengan tombol Urungkan
 - Hapus lunak: transaksi yang dihapus masuk **Sampah** (tidak dihitung ke saldo), bisa diurungkan lewat notifikasi, dipulihkan, atau dihapus permanen
-- Export backup JSON lewat unduhan atau menu Bagikan HP (Web Share), dan restore (divalidasi penuh dengan Zod sebelum menyentuh database); restore menyimpan salinan otomatis data sebelumnya dan bisa diurungkan (lihat bagian Restore aman)
+- Export backup JSON lewat unduhan atau menu Bagikan HP (Web Share), **Restore penuh** maupun **Gabung backup (Merge)** untuk sinkronisasi antar anggota keluarga (divalidasi penuh dengan Zod sebelum menyentuh database); restore/gabung menyimpan salinan otomatis data sebelumnya dan bisa diurungkan (lihat bagian Restore aman)
 - Cari dan filter transaksi (keterangan, kategori, rekening, nominal; jenis, rekening, kategori, rentang tanggal) dengan pagination 50 baris per halaman (lihat bagian Cari & filter transaksi)
+- Pengaturan tampilan & pengingat: pilih tema manual (Sistem / Terang / Gelap), mode privasi saldo, dan pengingat notifikasi lokal browser (opsional)
 - Pengingat backup: banner muncul kalau data belum pernah di-backup atau backup terakhir sudah 7 hari atau lebih
 - Penyimpanan permanen (`navigator.storage.persist()`): diminta sekali setelah transaksi pertama disimpan, status dan tombol manual ada di halaman Backup & Restore
 - Seed rekening dan kategori awal
@@ -140,10 +142,11 @@ Halaman Transaksi punya kotak cari dan tombol **Filter**.
 - Salinan memuat pengaturan periode juga, jadi Urungkan mengembalikan tanggal mulai periode sebelumnya.
 
 ## Struktur kode
-- `src/App.tsx` memegang state, pemuatan data, dan handler (simpan, hapus, urungkan, restore). Tampilan tiap halaman ada di komponen sendiri: `DashboardPage`, `TransactionsPage`, `BudgetPage`, `CategoryPage`, `RecurringPage`, `SavingsPage`, `DebtPage`, `ReportPage`, `AccountsPage`, `BackupPage`.
-- `ModalForm` adalah kerangka bersama form modal (latar, header, error, tombol Batal/kirim). Dipakai oleh form tujuan, hutang, tagihan, anggaran, kategori, rekening, dan password backup. Form transaksi dan form catat pembayaran hutang masih ditulis langsung di `App.tsx` karena kerangkanya berbeda.
-- Logika murni (aturan, hitungan, filter) ada di berkas `*Rules.ts` / `transactionFilter.ts` dan diuji terpisah dari tampilan.
-- Yang belum dipecah: sekitar 790 baris state dan handler di `AppContent`. Itu bagian yang paling saling terkait (hampir semua handler memakai `flash`, `refresh`, dan setter state form), jadi memecahnya per domain (hook) adalah pekerjaan terpisah.
+- `src/App.tsx` menjadi komponen koordinator (~630 baris) dengan state dan handler per domain dipisahkan ke custom hooks di `src/hooks/`: `useFinanceData`, `useTransactionActions`, `usePlanActions`, `useDebtActions`, dan `useBackupActions`, serta preferensi/pengingat di `src/preferences.ts` dan `src/reminders.ts`.
+- Tampilan tiap halaman ada di komponen sendiri: `DashboardPage`, `TransactionsPage`, `BudgetPage`, `CategoryPage`, `RecurringPage`, `SavingsPage`, `DebtPage`, `ReportPage`, `AccountsPage`, `BackupPage`, serta `BottomNav` untuk layar HP.
+- `ModalForm` adalah kerangka bersama form modal. Form transaksi (`TransactionModal`), form pembayaran hutang (`DebtPayModal`), input nominal (`AmountField`), dan dialog konfirmasi (`ConfirmDialog`) dipisahkan sebagai komponen sendiri.
+- Logika murni (aturan, hitungan, filter) ada di berkas `*Rules.ts` / `transactionFilter.ts` dan diuji terpisah dari tampilan. Kueri terindeks dan cache agregasi bulanan tersedia di `src/db.ts`.
+- Skrip pemeriksaan statis tersedia lewat `npm run check:code` (`scripts/check-code.mjs`) dan spesifikasi E2E browser Playwright tersedia di `e2e/famfin.spec.mjs`.
 
 ## Edit transaksi
 - Transaksi di rekening yang sedang diarsipkan tidak bisa diedit (aktifkan rekeningnya dulu).

@@ -40,10 +40,15 @@ function categoryName(id: string, categories: Category[]): string {
   return id === "" ? "Tanpa kategori" : categories.find(c => c.id === id)?.name ?? "(kategori tidak ditemukan)";
 }
 
-export function expenseBreakdown(month: string, categories: Category[], transactions: Transaction[]): { slices: CategorySlice[]; total: number } {
+export function breakdownByType(
+  type: "income" | "expense",
+  month: string,
+  categories: Category[],
+  transactions: Transaction[]
+): { slices: CategorySlice[]; total: number } {
   const byCat = new Map<string, number>();
   for (const t of transactions) {
-    if (t.type !== "expense" || t.deletedAt || monthKeyLocal(t.date) !== month) continue;
+    if (t.type !== type || t.deletedAt || monthKeyLocal(t.date) !== month) continue;
     const id = t.categoryId ?? "";
     byCat.set(id, (byCat.get(id) ?? 0) + t.amount);
   }
@@ -53,6 +58,36 @@ export function expenseBreakdown(month: string, categories: Category[], transact
     .map(([id, amount]) => ({ categoryId: id, name: nameOf(id), amount, percent: total > 0 ? (amount / total) * 100 : 0 }))
     .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, "id"));
   return { slices, total };
+}
+
+export function expenseBreakdown(month: string, categories: Category[], transactions: Transaction[]): { slices: CategorySlice[]; total: number } {
+  return breakdownByType("expense", month, categories, transactions);
+}
+
+export function incomeBreakdown(month: string, categories: Category[], transactions: Transaction[]): { slices: CategorySlice[]; total: number } {
+  return breakdownByType("income", month, categories, transactions);
+}
+
+export interface CategoryTrendPoint { month: string; amount: number }
+
+/** Tren nominal satu kategori selama `count` periode terakhir berakhir di `endMonth`. */
+export function buildCategoryTrend(
+  endMonth: string,
+  count: number,
+  categoryId: string,
+  type: "income" | "expense",
+  transactions: Transaction[]
+): CategoryTrendPoint[] {
+  const byMonth = new Map<string, number>();
+  for (const t of transactions) {
+    if (t.deletedAt || t.type !== type || (t.categoryId ?? "") !== categoryId) continue;
+    const key = monthKeyLocal(t.date);
+    byMonth.set(key, (byMonth.get(key) ?? 0) + t.amount);
+  }
+  return Array.from({ length: count }, (_, i) => {
+    const month = shiftMonth(endMonth, i - (count - 1));
+    return { month, amount: byMonth.get(month) ?? 0 };
+  });
 }
 
 /** Bagian pemasukan yang tersisa (net/pemasukan), dalam persen. null kalau tidak ada pemasukan. Bisa negatif. */
@@ -180,9 +215,18 @@ export function trimLeadingEmpty(trend: MonthTotals[]): MonthTotals[] {
   return first === -1 ? trend.slice(-1) : trend.slice(first);
 }
 
+export function transactionsOfCategory(type: "income" | "expense", month: string, categoryId: string, transactions: Transaction[]): Transaction[] {
+  return transactions
+    .filter(t => t.type === type && !t.deletedAt && monthKeyLocal(t.date) === month && (t.categoryId ?? "") === categoryId)
+    .sort((a, b) => b.date.getTime() - a.date.getTime() || b.amount - a.amount);
+}
+
 /** Transaksi pengeluaran satu kategori di satu periode, terbaru dulu. categoryId "" = tanpa kategori. */
 export function expensesOfCategory(month: string, categoryId: string, transactions: Transaction[]): Transaction[] {
-  return transactions
-    .filter(t => t.type === "expense" && !t.deletedAt && monthKeyLocal(t.date) === month && (t.categoryId ?? "") === categoryId)
-    .sort((a, b) => b.date.getTime() - a.date.getTime() || b.amount - a.amount);
+  return transactionsOfCategory("expense", month, categoryId, transactions);
+}
+
+/** Transaksi pemasukan satu kategori di satu periode, terbaru dulu. */
+export function incomesOfCategory(month: string, categoryId: string, transactions: Transaction[]): Transaction[] {
+  return transactionsOfCategory("income", month, categoryId, transactions);
 }

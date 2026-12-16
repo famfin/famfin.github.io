@@ -47,9 +47,10 @@
     <p>Semua yang kamu masukkan ke FamFin disimpan secara lokal lewat penyimpanan browser (IndexedDB):</p>
     <ul>
       <li>rekening dan saldo awal, kategori, transaksi (termasuk yang ada di Sampah);</li>
-      <li>anggaran bulanan, tagihan rutin, dan target tabungan.</li>
+      <li>anggaran bulanan, tagihan rutin, target tabungan, serta catatan hutang/piutang beserta riwayat pembayarannya;</li>
+      <li>salinan otomatis terakhir sebelum restore/gabung backup agar pembatalan dapat dilakukan.</li>
     </ul>
-    <p>FamFin juga menyimpan dua penanda kecil di penyimpanan lokal browser (localStorage): waktu backup terakhir, dan apakah izin penyimpanan permanen sudah pernah diminta.</p>
+    <p>FamFin juga menyimpan beberapa preferensi kecil di penyimpanan lokal browser (localStorage): waktu backup terakhir, preferensi enkripsi backup, apakah izin penyimpanan permanen sudah pernah diminta, pengaturan tanggal mulai periode keuangan, hash+salt PIN dan ID kredensial biometrik perangkat (jika diaktifkan), serta preferensi tampilan dan pengingat (tema, sembunyikan saldo, rollover anggaran, auto-backup lokal, dan izin notifikasi lokal).</p>
     <p>Agar bisa dipakai offline, service worker menyimpan salinan file aplikasi (halaman, skrip, gaya, font, ikon) di cache browser. Cache ini tidak berisi data keuangan kamu.</p>
 
     <h2>2. Data yang tidak kami kumpulkan</h2>

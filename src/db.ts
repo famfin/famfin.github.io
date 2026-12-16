@@ -211,3 +211,47 @@ export function calculateBalances(accounts: Account[], transactions: Transaction
     return { ...account, balance };
   });
 }
+
+// ---------- Kueri terindeks & cache agregasi jangka panjang ----------
+
+/** Kueri transaksi langsung lewat indeks tanggal Dexie (menghindari pemindaian penuh di memori). */
+export async function queryTransactionsByDateRange(from: Date, to: Date, includeDeleted = false): Promise<Transaction[]> {
+  const rows = await db.transactions.where("date").between(from, to, true, true).reverse().sortBy("date");
+  return includeDeleted ? rows : rows.filter(t => !t.deletedAt);
+}
+
+/** Ambil satu halaman transaksi aktif langsung dari indeks tanggal Dexie. */
+export async function queryTransactionsPage(limit: number, offset = 0): Promise<Transaction[]> {
+  return db.transactions
+    .orderBy("date")
+    .reverse()
+    .filter(t => !t.deletedAt)
+    .offset(offset)
+    .limit(limit)
+    .toArray();
+}
+
+const monthlyCache = new Map<string, { income: number; expense: number }>();
+let monthlyCacheSignature = "";
+
+export function clearMonthlyCache(): void {
+  monthlyCache.clear();
+  monthlyCacheSignature = "";
+}
+
+/** Hitung ringkasan pemasukan/pengeluaran bulanan dengan cache berbasis revisi data agar bulan lama tidak dihitung ulang. */
+export function getCachedMonthlyTotals(
+  signature: string,
+  monthKey: string,
+  compute: () => { income: number; expense: number }
+): { income: number; expense: number } {
+  if (monthlyCacheSignature !== signature) {
+    monthlyCache.clear();
+    monthlyCacheSignature = signature;
+  }
+  const hit = monthlyCache.get(monthKey);
+  if (hit) return hit;
+  const val = compute();
+  monthlyCache.set(monthKey, val);
+  return val;
+}

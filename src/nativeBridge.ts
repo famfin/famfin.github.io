@@ -125,6 +125,49 @@ export async function shareNativeTextFile(
 }
 
 /**
+ * Menyimpan salinan auto-backup langsung ke folder `Documents/FamFin/` di Android tanpa membuka sheet Bagikan.
+ * Mengembalikan URI file yang tersimpan.
+ */
+export async function writeNativeAutoBackup(filename: string, content: string): Promise<string> {
+  const fsLoaded = await loadPlugin("Filesystem");
+  const fs = fsLoaded?.plugin;
+  if (!fs) throw new Error("Plugin penyimpanan Android tidak tersedia.");
+  const path = `FamFin/${filename}`;
+  const res = await fs.writeFile({
+    path,
+    data: content,
+    directory: "DOCUMENTS",
+    encoding: "utf8",
+    recursive: true
+  });
+  return res.uri;
+}
+
+/**
+ * Mencoba menjadwalkan notifikasi lokal Android jika plugin `@capacitor/local-notifications` tersedia di build APK.
+ * Mengembalikan `true` jika berhasil, `false` jika plugin belum dipasang.
+ */
+export async function scheduleNativeReminder(title: string, body: string): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  const plugins = (window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor?.Plugins;
+  const ln = plugins?.LocalNotifications as {
+    requestPermissions?: () => Promise<{ display?: string }>;
+    schedule?: (opts: { notifications: Array<{ id: number; title: string; body: string }> }) => Promise<unknown>;
+  } | undefined;
+  if (!ln?.schedule) return false;
+  try {
+    if (ln.requestPermissions) {
+      const perm = await ln.requestPermissions();
+      if (perm?.display && perm.display !== "granted") return false;
+    }
+    await ln.schedule({ notifications: [{ id: 101, title, body }] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Inisialisasi perilaku Android native:
  * - Menyesuaikan gaya ikon status bar agar terbaca di atas header terang FamFin.
  * - Menangani tombol Back fisik/gestur Android lewat callback `onBack()`.
