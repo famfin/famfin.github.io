@@ -26,6 +26,7 @@ import { initNativeAndroid } from "./nativeBridge";
 import { initWebBack } from "./webBack";
 import { ModalForm } from "./ModalForm";
 import { ConfirmDialog, type ConfirmState } from "./ConfirmDialog";
+import { BillPaymentDeleteDialog } from "./BillPaymentDeleteDialog";
 import { AmountField } from "./AmountField";
 import { TransactionModal } from "./TransactionModal";
 import { DebtPayModal } from "./DebtPayModal";
