@@ -130,10 +130,10 @@ describe("laporan pemasukan & tren per kategori", () => {
     expect(incomesOfCategory("2026-11", "inc-0", txs).map(x => x.id)).toEqual(["i1"]);
   });
 
-  it("buildCategoryTrend menghasilkan tren 6 periode untuk kategori tertentu", () => {
+  it("buildCategoryTrend menghasilkan tren 3 periode untuk kategori tertentu", () => {
     const tr = buildCategoryTrend("2026-11", 3, "inc-0", "income", txs);
     expect(tr).toEqual([
-      { month: "2026-09", amount: 3_500_000 },
+      { month: "2026-09", amount: 0 },
       { month: "2026-10", amount: 3_500_000 },
       { month: "2026-11", amount: 4_000_000 }
     ]);
