@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig, configDefaults } from "vitest/config";
 import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
@@ -73,6 +73,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
-    css: false
+    css: false,
+    // e2e/*.spec.mjs itu spec Playwright, bukan Vitest. Jangan ikut kebaca di `npm test`.
+    exclude: [...configDefaults.exclude, "e2e/**"]
   }
 });
