@@ -28,11 +28,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20' # Sesuaikan dengan versi Node.js proyek Anda (misal: 18 atau 20)
+          node-version: '22' # Samakan dengan workflow Android (vitest/jsdom versi baru)
           cache: 'npm'
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Run tests
+        run: npm test
 
       - name: Build Web App
         run: npm run build

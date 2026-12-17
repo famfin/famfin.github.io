@@ -32,7 +32,7 @@ export function RecurringPage(p: Props) {
   const sum = (list: typeof upcoming) => list.reduce((s, b) => s + b.rule.amount, 0);
 
   return (
-    <section className="content">
+    <section className="content stack">
       <div className="section-heading">
         <div><h2>Tagihan rutin</h2><p>Jadwal bayar berulang. Saldo berubah saat kamu menekan Bayar.</p></div>
         <button className="primary-button" onClick={p.onAdd}><Plus size={17} /> Tambah tagihan</button>

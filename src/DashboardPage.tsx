@@ -3,7 +3,7 @@ import { Empty, TransactionRow, displayMoney } from "./components";
 import { formatRupiah, type Account, type Category, type Debt, type RecurringRule, type Transaction, type calculateBalances } from "./db";
 import { ACCOUNT_TYPE_LABEL } from "./accountRules";
 import { BUDGET_STATUS_LABEL, type BudgetRow } from "./budgetRules";
-import type { DebtProgress } from "./debtRules";
+import type { DebtProgress, DebtTotals } from "./debtRules";
 import { describeDue, type upcomingBills } from "./recurringRules";
 import { formatDateKey } from "./RecurringPage";
 import { debtGroupLabel } from "./DebtPage";
@@ -23,6 +23,8 @@ interface Props {
   /** Anggaran periode berjalan yang hampir habis / melebihi (urut paling mendesak dulu) */
   alerts: BudgetRow[];
   debtAttention: { debt: Debt; progress: DebtProgress }[];
+  /** Total sisa hutang/piutang yang belum lunas; panel ringkasan tampil kalau salah satunya > 0 */
+  debtTotals?: DebtTotals;
   live: Transaction[];
   accounts: Account[];
   categories: Category[];
@@ -34,7 +36,7 @@ interface Props {
 }
 
 export function DashboardPage({
-  totalBalance, income, expense, hideBalances, periodWord, activeBalances, upcoming, alerts, debtAttention,
+  totalBalance, income, expense, hideBalances, periodWord, activeBalances, upcoming, alerts, debtAttention, debtTotals,
   live, accounts, categories, onNavigate, onPay, onPayDebt, onEditTransaction, onSelectAccount
 }: Props) {
   const showMoney = (n: number) => displayMoney(n, hideBalances);
@@ -81,6 +83,19 @@ export function DashboardPage({
               <button className="primary-button small" aria-label={`Bayar ${rule.name}`} onClick={() => onPay(rule)}>Bayar</button>
             </div>
           ))}
+        </div>
+      )}
+      {debtTotals && (debtTotals.oweRemaining > 0 || debtTotals.lentRemaining > 0) && (
+        <div className="panel upcoming" role="region" aria-label="Ringkasan hutang & piutang">
+          <div className="panel-heading"><div><h3>Hutang & piutang</h3><p>Sisa yang belum lunas</p></div></div>
+          <div className="account-row">
+            <div className="account-info"><strong>Hutang saya</strong></div>
+            <b>{showMoney(debtTotals.oweRemaining)}</b>
+          </div>
+          <div className="account-row">
+            <div className="account-info"><strong>Piutang saya</strong></div>
+            <b>{showMoney(debtTotals.lentRemaining)}</b>
+          </div>
         </div>
       )}
       {debtAttention.length > 0 && (

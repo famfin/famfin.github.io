@@ -33,7 +33,7 @@ export function SavingsPage(p: Props) {
   const totalPercent = totalTarget > 0 ? Math.round((totalSaved / totalTarget) * 100) : 0;
 
   return (
-    <section className="content">
+    <section className="content stack">
       <div className="section-heading">
         <div><h2>Tabungan</h2><p>Progres dihitung dari saldo rekening terhubung.</p></div>
         <button className="primary-button" onClick={p.onAdd}><Plus size={17} /> Tambah target</button>

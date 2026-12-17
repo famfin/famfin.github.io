@@ -99,7 +99,7 @@ export function DebtPage(p: Props) {
   };
 
   return (
-    <section className="content">
+    <section className="content stack">
       <div className="section-heading">
         <div><h2>Hutang & piutang</h2><p>Terpisah dari saldo rekening; tidak mengubah saldo.</p></div>
         <button className="primary-button" onClick={p.onAdd}><Plus size={17} /> Catat hutang</button>

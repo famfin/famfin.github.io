@@ -29,7 +29,7 @@ export function BudgetPage(p: Props) {
   const prevLabel = monthLabel(shiftMonth(p.month, -1));
 
   return (
-    <section className="content">
+    <section className="content stack">
       <div className="section-heading">
         <div><h2>Anggaran bulanan</h2><p>Batas vs realisasi per kategori.</p></div>
         <div className="heading-actions">

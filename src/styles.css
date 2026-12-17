@@ -587,6 +587,7 @@ body.menu-open{overflow:hidden}
 .content.stack{--stack-gap:20px;display:flex;flex-direction:column;gap:var(--stack-gap)}
 .content.stack>*{margin-top:0;margin-bottom:0;min-width:0}
 .content.stack>.month-note{margin-top:-10px}
+.content.stack>.section-sub{margin-top:calc(var(--stack-gap)*.4);margin-bottom:calc(var(--stack-gap)*-.4)}
 .content.stack .summary-grid,.content.stack .two-column,.content.stack .backup-grid{gap:var(--stack-gap)}
 @media(max-width:720px){.content.stack{--stack-gap:14px}}
 

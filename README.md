@@ -117,7 +117,7 @@ Backup & Restore > Periode keuangan. Pilih tanggal mulai 1-28; default 1 = bulan
 - Jatuh tempo opsional. Yang belum lunas diberi status Terlambat / Segera (hari ini sampai 7 hari) / Berjalan, dihitung di kartu **Perlu perhatian** dan lencana di menu Hutang.
 - Menghapus catatan ikut menghapus riwayat pembayarannya, atomik, dan bisa di-Urungkan.
 - Ikut backup (backup lama tetap valid dan mengosongkan hutang). Database otomatis di-upgrade ke versi 5.
-- Belum ada: bunga/denda, cicilan terjadwal otomatis, tautan ke rekening/transaksi, dan hutang/piutang di Dashboard.
+- Belum ada: bunga/denda, cicilan terjadwal otomatis, dan tautan ke rekening/transaksi.
 
 ## Laporan
 - Kartu bulanan: Pemasukan, Pengeluaran, Surplus/Defisit, dan "Sisa dari pemasukan" (selisih dibagi pemasukan; bisa negatif; "—" kalau tidak ada pemasukan).

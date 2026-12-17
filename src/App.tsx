@@ -394,7 +394,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
         {page === "dashboard" && (
           <DashboardPage
             totalBalance={totalBalance} income={income} expense={expense} hideBalances={hideBalances} periodWord={periodWord}
-            activeBalances={activeBalances} upcoming={upcoming} alerts={dashboardBudgetAlerts} debtAttention={debtAttention}
+            activeBalances={activeBalances} upcoming={upcoming} alerts={dashboardBudgetAlerts} debtAttention={debtAttention} debtTotals={debtSummary}
             live={live} accounts={accounts} categories={categories}
             onNavigate={t => { if (t === "budgets") setBudgetMonth(monthKey); setPage(t); }}
             onPay={txAct.openPayRule} onPayDebt={debtAct.openPayForm} onEditTransaction={txAct.openEdit}

@@ -92,18 +92,26 @@ export function PinSettings({ flash }: { flash: (text: string) => void }) {
           <button className="primary-button small" onClick={() => open("enable")}>Aktifkan PIN</button>
         )}
       </div>
-      {enabled && bioSupported && (
-        <div className="status-row">
-          <div className={`status-icon ${bioEnabled ? "ok" : "warn"}`}><Fingerprint size={18} /></div>
-          <div className="status-text">
-            <strong>Buka dengan biometrik perangkat</strong>
-            <small>Gunakan sidik jari / pengenalan wajah perangkat sebagai pelengkap PIN 6 angka.</small>
+      {(() => {
+        const bioReady = enabled && bioSupported;
+        const hint = !enabled
+          ? "Aktifkan PIN dulu; biometrik hanya jadi pelengkap PIN."
+          : !bioSupported
+            ? "Perangkat atau browser ini belum menyediakan biometrik untuk web (butuh sidik jari/wajah/PIN layar yang sudah diatur, dan koneksi aman https)."
+            : "Gunakan sidik jari / pengenalan wajah perangkat sebagai pelengkap PIN 6 angka.";
+        return (
+          <div className="status-row">
+            <div className={`status-icon ${bioReady && bioEnabled ? "ok" : "warn"}`}><Fingerprint size={18} /></div>
+            <div className="status-text">
+              <strong>Buka dengan biometrik perangkat</strong>
+              <small>{hint}</small>
+            </div>
+            <button type="button" className="secondary-button small" disabled={!bioReady} onClick={() => void toggleBiometric()}>
+              {bioEnabled ? "Matikan biometrik" : "Aktifkan biometrik"}
+            </button>
           </div>
-          <button type="button" className="secondary-button small" onClick={() => void toggleBiometric()}>
-            {bioEnabled ? "Matikan" : "Aktifkan"}
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {mode && (
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>

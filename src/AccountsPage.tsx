@@ -18,7 +18,7 @@ interface Props {
 export function AccountsPage({ activeBalances, archivedBalances, hideBalances = false, onAdd, onEdit, onArchive, onUnarchive }: Props) {
   const showMoney = (n: number) => displayMoney(n, hideBalances);
   return (
-    <section className="content">
+    <section className="content stack">
       <div className="section-heading">
         <div><h2>Rekening & dompet</h2><p>Tempat kamu menyimpan uang.</p></div>
         <button className="primary-button" onClick={() => onAdd()}><Plus size={17} /> Tambah rekening</button>
