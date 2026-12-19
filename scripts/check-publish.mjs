@@ -1,8 +1,9 @@
 // Gerbang sebelum publish: gagal (exit 1) kalau masih ada yang belum siap. Jalankan: npm run check:publish
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const p = f => join(root, f);
 const read = f => readFileSync(p(f), "utf8");
 const pkg = JSON.parse(read("package.json"));

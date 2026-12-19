@@ -3,8 +3,9 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const nm = join(root, "node_modules");
 
 // Kode paket-paket ini ikut terkirim ke browser pengguna (bundle JS, font, atau service worker).

@@ -1,8 +1,9 @@
 // Pemeriksaan kualitas kode statis tanpa dependensi tambahan: npm run check:code
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const srcDir = join(root, "src");
 
 function walk(dir) {

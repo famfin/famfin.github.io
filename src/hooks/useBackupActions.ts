@@ -31,12 +31,13 @@ interface Deps {
   setPersist: (p: PersistStatus) => void;
   refreshAndSyncAccount: () => Promise<void>;
   flash: (text: string, action?: { label: string; run: () => void }) => void;
+  clearNotice: () => void;
   setConfirmState: (state: ConfirmState | null) => void;
 }
 
 export function useBackupActions({
   page, setPageToBackup, setPeriodStartDayState, setBudgetMonth, setReportMonth,
-  setPersist, refreshAndSyncAccount, flash, setConfirmState
+  setPersist, refreshAndSyncAccount, flash, clearNotice, setConfirmState
 }: Deps) {
   const [backupPass, setBackupPass] = useState("");
   const [backupPass2, setBackupPass2] = useState("");
@@ -114,10 +115,14 @@ export function useBackupActions({
         }
       }
     } catch (err) {
+      clearNotice();
       setExportError(err instanceof Error ? err.message : "Gagal membagikan backup.");
       return;
     }
-    if (!at) return;
+    if (!at) {
+      clearNotice();
+      return;
+    }
     setLastBackup(at);
     setBackupEncryptPref(encrypt);
     setBackupPass(""); setBackupPass2("");

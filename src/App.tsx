@@ -186,7 +186,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
 
   const backupAct = useBackupActions({
     page, setPageToBackup: () => setPage("backup"), setPeriodStartDayState, setBudgetMonth, setReportMonth,
-    setPersist, refreshAndSyncAccount, flash, setConfirmState
+    setPersist, refreshAndSyncAccount, flash, clearNotice: () => setNotice(null), setConfirmState
   });
 
   const bStatus = backupStatus(backupAct.lastBackup, transactions.length > 0);
