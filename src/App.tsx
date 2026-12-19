@@ -17,12 +17,15 @@ import {
   setHideBalances as saveHideBalances, setReminderEnabled as saveReminderEnabled, setThemeMode as saveThemeMode,
   useMediaQuery, type ThemeMode
 } from "./preferences";
-import { buildReminderDigest, getNotificationPermission, notifyDigestOnce, requestReminderPermission, type NotificationPermissionState } from "./reminders";
+import {
+  buildReminderDigest, getNotificationPermission, notifyDigestOnce, refreshNotificationPermission, requestReminderPermission,
+  syncNativeReminders, type NotificationPermissionState
+} from "./reminders";
 import { TransactionsPage } from "./TransactionsPage";
 import { EMPTY_FILTER, type TxFilter } from "./transactionFilter";
 import { DashboardPage } from "./DashboardPage";
 import { AccountsPage } from "./AccountsPage";
-import { initNativeAndroid } from "./nativeBridge";
+import { initNativeAndroid, isNativeAndroid } from "./nativeBridge";
 import { initWebBack } from "./webBack";
 import { ModalForm } from "./ModalForm";
 import { ConfirmDialog, type ConfirmState } from "./ConfirmDialog";
@@ -226,7 +229,19 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
   }, [notice]);
 
   useEffect(() => {
-    if (!loaded || !reminderEnabled) return;
+    let alive = true;
+    void refreshNotificationPermission().then(p => { if (alive) setNotifPermission(p); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    if (isNativeAndroid()) {
+      // Android: jadwalkan notifikasi per tagihan/hutang (atau batalkan semua jika dimatikan); diperbarui tiap data berubah.
+      void syncNativeReminders(reminderEnabled, rules, debts, debtPayments, bStatus, todayKey);
+      return;
+    }
+    if (!reminderEnabled) return;
     const digest = buildReminderDigest(rules, debts, debtPayments, bStatus, todayKey);
     notifyDigestOnce(digest, todayKey, reminderEnabled);
   }, [loaded, reminderEnabled, rules, debts, debtPayments, bStatus.level, bStatus.days, todayKey]);
@@ -295,7 +310,11 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     } else {
       saveReminderEnabled(false);
       setReminderEnabledState(false);
-      flash(perm === "denied" ? "Izin notifikasi ditolak browser. Aktifkan di pengaturan situs." : "Izin notifikasi belum diberikan.");
+      flash(
+        perm === "denied"
+          ? (isNativeAndroid() ? "Izin notifikasi ditolak. Aktifkan di Pengaturan Android > Aplikasi > FamFin > Notifikasi." : "Izin notifikasi ditolak browser. Aktifkan di pengaturan situs.")
+          : "Izin notifikasi belum diberikan."
+      );
     }
   }
 

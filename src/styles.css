@@ -397,7 +397,7 @@ td strong{color:var(--text);font-size:11px}
 
 /* ---------- Donasi QRIS ---------- */
 .donate p{margin:0 0 12px;color:var(--text-2);font-size:12px;line-height:1.65}
-.donate-qr{display:block;width:min(100%,300px);aspect-ratio:1;object-fit:contain;margin:0 auto 14px;padding:10px;border-radius:18px;border:1px solid var(--border-strong);background:#fff;box-shadow:0 0 0 6px var(--primary-soft)}
+.donate-qr{display:block;width:min(100%,380px);height:auto;max-height:60vh;max-height:60dvh;object-fit:contain;margin:0 auto 14px;padding:10px;border-radius:18px;border:1px solid var(--border-strong);background:#fff;box-shadow:0 0 0 6px var(--primary-soft)}
 .donate-modal .modal-actions a{text-decoration:none}
 
 /* ---------- Layar kunci PIN ---------- */

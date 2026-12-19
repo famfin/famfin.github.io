@@ -20,15 +20,18 @@ Dibangun dengan React + TypeScript + Vite + Dexie/IndexedDB. Data disimpan di br
 - Hapus lunak: transaksi yang dihapus masuk **Sampah** (tidak dihitung ke saldo), bisa diurungkan lewat notifikasi, dipulihkan, atau dihapus permanen
 - Export backup JSON lewat unduhan atau menu Bagikan HP (Web Share), **Restore penuh** maupun **Gabung backup (Merge)** untuk sinkronisasi antar anggota keluarga (divalidasi penuh dengan Zod sebelum menyentuh database); restore/gabung menyimpan salinan otomatis data sebelumnya dan bisa diurungkan (lihat bagian Restore aman)
 - Cari dan filter transaksi (keterangan, kategori, rekening, nominal; jenis, rekening, kategori, rentang tanggal) dengan pagination 50 baris per halaman (lihat bagian Cari & filter transaksi)
-- Pengaturan tampilan & pengingat: pilih tema manual (Sistem / Terang / Gelap), mode privasi saldo, dan pengingat notifikasi lokal browser (opsional)
+- Pengaturan tampilan & pengingat: pilih tema manual (Sistem / Terang / Gelap), mode privasi saldo, dan pengingat notifikasi lokal (opsional). Di Android (APK), notifikasi dijadwalkan per tagihan dan hutang/piutang jam 09.00 (H-1 dan hari-H) tanpa perlu membuka aplikasi; di browser/PWA notifikasi muncul sekali per hari saat aplikasi dibuka
 - Pengingat backup: banner muncul kalau data belum pernah di-backup atau backup terakhir sudah 7 hari atau lebih
 - Penyimpanan permanen (`navigator.storage.persist()`): diminta sekali setelah transaksi pertama disimpan, status dan tombol manual ada di halaman Backup & Restore
 - Seed rekening dan kategori awal
 - PWA: bisa di-install dan jalan offline setelah kunjungan pertama; font di-bundle lokal (tanpa Google Fonts)
 
+## Rilis Play Store
+Panduan lengkap (keystore, secret GitHub, jalur closed test, jawaban formulir Data safety, daftar periksa) ada di **`store/PLAY_STORE.md`**. Teks listing id-ID di `store/listing-id.json`, grafis di `store/graphics/` (`npm run store:assets` membuatnya ulang; screenshot harus diambil dari app yang berjalan). Di aplikasi Android kartu donasi QRIS sengaja disembunyikan demi kebijakan Payments Google Play; versi web/PWA tetap menampilkannya.
+
 ## Donasi (QRIS)
 Kartu "Dukung FamFin" di halaman Pengaturan/Backup menampilkan QRIS lewat dialog (bisa disimpan sebagai gambar, karena QR tidak bisa discan dari layar HP yang sama).
-- Taruh gambar QRIS kamu di **`public/qris.png`** (persegi, resolusi cukup tajam, mis. 600x600 atau lebih). Gambar dibaca saat build: **tanpa file itu, kartu donasi tidak tampil sama sekali**. Setelah menambah/menghapus file, restart `npm run dev` atau build ulang.
+- Taruh gambar QRIS kamu di **`public/qris.png`** (poster QRIS portrait maupun persegi, selama tajam, mis. lebar 600 px atau lebih; ditampilkan utuh tanpa dipotong). Gambar dibaca saat build: **tanpa file itu, kartu donasi tidak tampil sama sekali**. Setelah menambah/menghapus file, restart `npm run dev` atau build ulang.
 - Semuanya lokal: tidak ada request pihak ketiga, tidak ada pelacakan donatur. Pembayaran terjadi di aplikasi e-wallet/bank penyumbang. Kebijakan privasi sudah menyebut ini.
 - Sebelum dipublikasikan, scan sendiri QR-nya dan pastikan nama penerima yang muncul benar.
 
@@ -146,7 +149,7 @@ Halaman Transaksi punya kotak cari dan tombol **Filter**.
 - Tampilan tiap halaman ada di komponen sendiri: `DashboardPage`, `TransactionsPage`, `BudgetPage`, `CategoryPage`, `RecurringPage`, `SavingsPage`, `DebtPage`, `ReportPage`, `AccountsPage`, `BackupPage`, serta `BottomNav` untuk layar HP.
 - `ModalForm` adalah kerangka bersama form modal. Form transaksi (`TransactionModal`), form pembayaran hutang (`DebtPayModal`), input nominal (`AmountField`), dan dialog konfirmasi (`ConfirmDialog`) dipisahkan sebagai komponen sendiri.
 - Logika murni (aturan, hitungan, filter) ada di berkas `*Rules.ts` / `transactionFilter.ts` dan diuji terpisah dari tampilan. Kueri terindeks dan cache agregasi bulanan tersedia di `src/db.ts`.
-- Skrip pemeriksaan statis tersedia lewat `npm run check:code` (`scripts/check-code.mjs`) dan spesifikasi E2E browser Playwright tersedia di `e2e/famfin.spec.mjs`.
+- Skrip pemeriksaan statis tersedia lewat `npm run check:code` (`scripts/check-code.mjs`).
 
 ## Edit transaksi
 - Transaksi di rekening yang sedang diarsipkan tidak bisa diedit (aktifkan rekeningnya dulu).
@@ -197,11 +200,11 @@ Jalankan `npm run check:publish` sebelum merilis. Skrip ini **gagal** selama ada
 - Ikon asli FamFin (`public/icon.svg`): rumah + koin, digambar dari bentuk geometris dasar. Tidak memakai aset, font, atau path dari pihak lain. Semua PNG di `public/icons/` dirender dari SVG itu.
 - Font DM Sans dan Plus Jakarta Sans (lisensi SIL OFL 1.1) di-bundle lokal lewat `@fontsource`. Tidak ada request ke Google Fonts atau server pihak ketiga (dijaga oleh tes).
 - `public/THIRD_PARTY_NOTICES.txt`: pemberitahuan lisensi semua library dan font yang ikut terkirim (MIT, ISC, Apache-2.0, OFL-1.1), dapat dibuka dari halaman Backup & Restore. **Jalankan `npm run notices` setiap kali dependency berubah.** Ada tes yang gagal kalau berkas ini basi.
-- `public/privacy.html`: draf kebijakan privasi yang mengikuti perilaku aplikasi (data lokal, tanpa akun/analitik/pelacak, pengakuan soal log akses hosting, backup tidak terenkripsi secara bawaan, enkripsi opsional). Ditautkan dari panel "Tentang FamFin" dan di-precache agar bisa dibuka offline.
+- `public/privacy.html`: kebijakan privasi (nama pengelola, hosting, tanggal, dan email kontak sudah terisi) yang mengikuti perilaku aplikasi (data lokal, tanpa akun/analitik/pelacak, pengakuan soal log akses hosting, backup tidak terenkripsi secara bawaan, enkripsi opsional). Ditautkan dari panel "Tentang FamFin" dan di-precache agar bisa dibuka offline.
 - `package.json` diberi `"license": "UNLICENSED"` (kode FamFin milik kamu, belum diberi lisensi terbuka). Ganti kalau ingin merilisnya sebagai open source.
 
 **Perlu kamu isi/putuskan sendiri**
-- **Isi penanda `ISI-DULU` di `public/privacy.html`**: nama pengelola, nama penyedia hosting, tanggal berlaku, email kontak. Halaman ini **bukan nasihat hukum**; sesuaikan dengan peraturan yang berlaku bagi kamu dan pengguna kamu. Kalau perilaku aplikasi berubah (analitik, login, sinkronisasi), kebijakan ini wajib ikut diperbarui.
+- **Jaga `public/privacy.html` tetap akurat**: penanda `ISI-DULU` sudah terisi semua (skrip `check:publish` tetap menolak kalau ada yang tersisa, berguna kalau kamu memakai halaman ini sebagai templat). Ubah tanggal berlaku setiap kali isinya berubah. Halaman ini **bukan nasihat hukum**; sesuaikan dengan peraturan yang berlaku bagi kamu dan pengguna kamu. Kalau perilaku aplikasi berubah (analitik, login, sinkronisasi), kebijakan ini wajib ikut diperbarui.
 - **Nama "FamFin":** pencarian singkat menemukan pemakaian lain, termasuk aplikasi catatan keuangan keluarga berbahasa Indonesia bernama "FamFina" (App Store dan Play Store) dan "FamFi" di App Store. Ini bukan izin merek, dan keputusan nama sengaja ditunda. Cek di PDKI (pdki-indonesia.dgip.go.id), pencarian Play Store/App Store, domain, dan akun media sosial sebelum memakainya secara komersial. Kalau diganti, ubah: `src/brand.ts`, `index.html`, `vite.config.ts` (manifest), `package.json`, `public/icon.svg` (judul/aria-label), `public/privacy.html`, README, dan tes `src/brand.test.ts`. **Jangan hapus `"FamFin"` dari `ACCEPTED_APP_IDS` di `src/backupSchema.ts`**, supaya backup lama tetap bisa di-restore.
 - **Klaim di tagline:** "tanpa internet" dan "tanpa server" kurang akurat (pemuatan pertama butuh internet dan hosting statis). Lihat catatan akurasi di atas.
 - **Uji di perangkat sungguhan** (lihat panduan di bawah).

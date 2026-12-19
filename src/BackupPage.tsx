@@ -185,7 +185,9 @@ export function BackupPage({
                 ? "Browser ini tidak mendukung Web Notification; pengingat tetap tampil di Dashboard."
                 : notificationPermission === "denied"
                   ? "Izin notifikasi diblokir di pengaturan browser/sistem. Pengingat tetap tampil di dalam aplikasi."
-                  : "Tampilkan notifikasi saat aplikasi dibuka jika ada tagihan/hutang jatuh tempo hari ini atau backup sudah lama."}
+                  : isNativeAndroid()
+                    ? "Notifikasi dijadwalkan otomatis jam 09.00: H-1 dan hari-H untuk tagihan dan hutang/piutang, tanpa perlu membuka aplikasi. Jadwal diperbarui tiap data berubah."
+                    : "Tampilkan notifikasi saat aplikasi dibuka jika ada tagihan/hutang jatuh tempo hari ini atau backup sudah lama."}
             </small>
           </div>
           {notificationPermission !== "unsupported" && (

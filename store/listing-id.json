@@ -1,0 +1,10 @@
+{
+  "language": "id-ID",
+  "title": "FamFin: Keuangan Keluarga",
+  "shortDescription": "Catat uang keluarga, anggaran, tagihan, hutang. Gratis, offline, data di HP.",
+  "fullDescription": "FamFin adalah catatan keuangan keluarga yang simpel, privat, dan gratis. Semua data tersimpan di HP kamu sendiri: tanpa daftar akun, tanpa iklan, tanpa pelacak, dan tanpa server. Aplikasi bisa dipakai sepenuhnya offline.\n\nFITUR UTAMA\n• Dashboard: saldo, pemasukan, pengeluaran, dan arus kas bulan berjalan\n• Multi-rekening: catat pemasukan, pengeluaran, dan transfer antar rekening\n• Anggaran bulanan per kategori, dengan peringatan saat hampir habis atau melebihi\n• Tagihan rutin dengan pengingat jatuh tempo\n• Tabungan: target yang terhubung ke satu rekening\n• Hutang dan piutang: cicilan, sisa, jatuh tempo, dan opsi catat otomatis ke rekening\n• Laporan: ringkasan bulan, tren 6 bulan, per kategori, dan unduh CSV\n• Cari dan filter transaksi; transaksi yang dihapus masuk Sampah dan bisa dipulihkan\n• Periode keuangan mengikuti tanggal gajian\n• PIN aplikasi (opsional) dan mode sembunyikan saldo\n• Tema terang, gelap, atau ikut sistem\n\nPENGINGAT\nAktifkan pengingat dan FamFin menjadwalkan notifikasi jam 09.00 (sehari sebelum dan pada hari jatuh tempo) untuk tagihan serta hutang/piutang, tanpa perlu membuka aplikasi. Jadwal dibuat di perangkat kamu; tidak ada data yang dikirim ke server.\n\nBACKUP YANG KAMU KENDALIKAN\nExport backup ke berkas JSON (bisa diberi password), restore penuh, atau gabung backup dari anggota keluarga lain. Karena data hanya ada di HP, backup berkala sangat disarankan. Kalau aplikasi dihapus, data ikut terhapus.\n\nPRIVASI\nData keuangan tidak pernah meninggalkan perangkat kamu, kecuali kalau kamu sendiri membagikan berkas backup.",
+  "whatsNew": "Pengingat di Android kini benar-benar terjadwal: tagihan dan hutang/piutang diingatkan jam 09.00 (H-1 dan hari-H) tanpa perlu membuka aplikasi. Perbaikan stabilitas.",
+  "category": "Keuangan (Finance)",
+  "contactEmail": "herisetiawan@duck.com",
+  "privacyPolicyUrl": "https://famfin.github.io/privacy.html"
+}

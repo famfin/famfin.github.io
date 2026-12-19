@@ -14,6 +14,10 @@
       "backgroundColor": "#0f766e",
       "launchAutoHide": true,
       "showSpinner": false
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_famfin",
+      "iconColor": "#0f766e"
     }
   }
 }

@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { Coffee, Download, X } from "lucide-react";
 import { APP_NAME, DONATE_QRIS_FILE } from "./brand";
+import { isNativeAndroid } from "./nativeBridge";
 
-/** Kartu "Dukung FamFin" + dialog QRIS. Tidak tampil kalau gambar QRIS belum ada saat build (lihat __DONATE_QRIS__ di vite.config.ts). */
+/**
+ * Kartu "Dukung FamFin" + dialog QRIS. Tidak tampil kalau gambar QRIS belum ada saat build (lihat __DONATE_QRIS__ di vite.config.ts).
+ * Juga disembunyikan di aplikasi Android (Play Store): kebijakan Payments Google Play melarang mengarahkan pengguna ke metode
+ * bayar selain Play Billing di dalam aplikasi, dengan pengecualian donasi ke organisasi bebas pajak. Versi web/PWA tidak terpengaruh.
+ */
 export function DonateCard({ enabled = __DONATE_QRIS__ }: { enabled?: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -11,7 +16,7 @@ export function DonateCard({ enabled = __DONATE_QRIS__ }: { enabled?: boolean })
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
-  if (!enabled) return null;
+  if (!enabled || isNativeAndroid()) return null;
   const src = `${import.meta.env.BASE_URL}${DONATE_QRIS_FILE}`;
   return (
     <div className="panel donate">

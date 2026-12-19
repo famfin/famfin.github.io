@@ -9,7 +9,7 @@ const nm = join(root, "node_modules");
 
 // Kode paket-paket ini ikut terkirim ke browser pengguna (bundle JS, font, atau service worker).
 const SHIPPED = [
-  "react", "react-dom", "@capacitor/core", "@capacitor/app", "@capacitor/filesystem", "@capacitor/share", "dexie", "zod", "lucide-react", "date-fns",
+  "react", "react-dom", "@capacitor/core", "@capacitor/app", "@capacitor/filesystem", "@capacitor/local-notifications", "@capacitor/share", "dexie", "zod", "lucide-react", "date-fns",
   "@fontsource/dm-sans", "@fontsource/plus-jakarta-sans",
   "workbox-core", "workbox-precaching", "workbox-routing", "workbox-strategies",
   "vite" // helper kecil (modulepreload polyfill) disisipkan Vite ke bundle

@@ -59,14 +59,27 @@ jobs:
         id: keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
+            if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 diisi tapi ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD belum lengkap."
+              exit 1
+            fi
             echo "$KEYSTORE_B64" | base64 --decode > "${{ runner.temp }}/upload-keystore.jks"
             echo "path=${{ runner.temp }}/upload-keystore.jks" >> "$GITHUB_OUTPUT"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Tolak rilis (tag v*) tanpa tanda tangan
+        if: startsWith(github.ref, 'refs/tags/v') && steps.keystore.outputs.signed != 'true'
+        run: |
+          echo "::error::Tag rilis butuh secret ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. AAB tanpa tanda tangan tidak boleh dilampirkan ke Release. Lihat store/PLAY_STORE.md."
+          exit 1
 
       - name: Build Debug APK & Release AAB
         env:
@@ -78,6 +91,31 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug bundleRelease --no-daemon
+
+      - name: Verifikasi tanda tangan AAB
+        if: steps.keystore.outputs.signed == 'true'
+        run: |
+          AAB=android/app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify "$AAB" | tee "${{ runner.temp }}/verify.txt"
+          grep -q "jar verified" "${{ runner.temp }}/verify.txt"
+          keytool -printcert -jarfile "$AAB" | grep -E "SHA256|Owner" | tee "${{ runner.temp }}/cert.txt"
+
+      - name: Ringkasan build
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          CODE=$(grep -oE "versionCode [0-9]+" android/app/build.gradle | grep -oE "[0-9]+")
+          {
+            echo "### FamFin Android ${VERSION}"
+            echo "- versionCode: **${CODE}** (harus lebih tinggi dari rilis Play Store sebelumnya)"
+            if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+              echo "- AAB: **bertanda tangan** (upload key). Sidik jari harus sama dengan yang terdaftar di Play Console:"
+              echo '```'
+              cat "${{ runner.temp }}/cert.txt"
+              echo '```'
+            else
+              echo "- AAB: **TANPA tanda tangan**, hanya untuk uji build. Tidak bisa diunggah ke Play Store."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare downloadable artifacts
         id: meta

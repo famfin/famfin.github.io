@@ -37,8 +37,26 @@ interface CapacitorSystemBarsPlugin {
   setStyle?: (options: { style: "DARK" | "LIGHT" | "DEFAULT" }) => Promise<void>;
 }
 
+interface CapacitorLocalNotificationsPlugin {
+  checkPermissions: () => Promise<{ display?: string }>;
+  requestPermissions: () => Promise<{ display?: string }>;
+  getPending: () => Promise<{ notifications: Array<{ id: number }> }>;
+  cancel: (options: { notifications: Array<{ id: number }> }) => Promise<void>;
+  schedule: (options: {
+    notifications: Array<{
+      id: number;
+      title: string;
+      body: string;
+      schedule: { at: Date; allowWhileIdle?: boolean };
+      isExactNotification?: boolean;
+      smallIcon?: string;
+    }>;
+  }) => Promise<unknown>;
+}
+
 interface PluginMap {
   App: CapacitorAppPlugin;
+  LocalNotifications: CapacitorLocalNotificationsPlugin;
   Filesystem: CapacitorFilesystemPlugin;
   Share: CapacitorSharePlugin;
   SystemBars: CapacitorSystemBarsPlugin;
@@ -73,6 +91,7 @@ async function importPlugin<K extends PluginName>(name: K): Promise<Loaded<K>> {
     case "Filesystem": return { plugin: (await import("@capacitor/filesystem")).Filesystem as unknown as PluginMap[K] };
     case "Share": return { plugin: (await import("@capacitor/share")).Share as unknown as PluginMap[K] };
     case "App": return { plugin: (await import("@capacitor/app")).App as unknown as PluginMap[K] };
+    case "LocalNotifications": return { plugin: (await import("@capacitor/local-notifications")).LocalNotifications as unknown as PluginMap[K] };
     default: return { plugin: (await import("@capacitor/core")).SystemBars as unknown as PluginMap[K] };
   }
 }
@@ -143,28 +162,80 @@ export async function writeNativeAutoBackup(filename: string, content: string): 
   return res.uri;
 }
 
-/**
- * Mencoba menjadwalkan notifikasi lokal Android jika plugin `@capacitor/local-notifications` tersedia di build APK.
- * Mengembalikan `true` jika berhasil, `false` jika plugin belum dipasang.
- */
-export async function scheduleNativeReminder(title: string, body: string): Promise<boolean> {
-  if (!isNativeAndroid()) return false;
-  const plugins = (window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor?.Plugins;
-  const ln = plugins?.LocalNotifications as {
-    requestPermissions?: () => Promise<{ display?: string }>;
-    schedule?: (opts: { notifications: Array<{ id: number; title: string; body: string }> }) => Promise<unknown>;
-  } | undefined;
-  if (!ln?.schedule) return false;
+export type NativeNotificationPermission = "granted" | "denied" | "default" | "unsupported";
+
+function mapPermission(display: string | undefined): NativeNotificationPermission {
+  if (display === "granted") return "granted";
+  if (display === "denied") return "denied";
+  return "default";
+}
+
+/** Status izin notifikasi Android (termasuk POST_NOTIFICATIONS di Android 13+). Tidak memunculkan dialog. */
+export async function checkNativeNotificationPermission(): Promise<NativeNotificationPermission> {
+  const loaded = await loadPlugin("LocalNotifications");
+  if (!loaded) return "unsupported";
   try {
-    if (ln.requestPermissions) {
-      const perm = await ln.requestPermissions();
-      if (perm?.display && perm.display !== "granted") return false;
-    }
-    await ln.schedule({ notifications: [{ id: 101, title, body }] });
-    return true;
+    return mapPermission((await loaded.plugin.checkPermissions())?.display);
   } catch {
+    return "unsupported";
+  }
+}
+
+/** Minta izin notifikasi Android lewat dialog sistem. */
+export async function requestNativeNotificationPermission(): Promise<NativeNotificationPermission> {
+  const loaded = await loadPlugin("LocalNotifications");
+  if (!loaded) return "unsupported";
+  try {
+    return mapPermission((await loaded.plugin.requestPermissions())?.display);
+  } catch {
+    return "unsupported";
+  }
+}
+
+export interface NativeReminder { id: number; title: string; body: string; at: Date }
+
+async function replaceNow(items: NativeReminder[]): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  const loaded = await loadPlugin("LocalNotifications");
+  if (!loaded) return false;
+  const ln = loaded.plugin;
+  try {
+    const pending = await ln.getPending();
+    if (pending?.notifications?.length) {
+      await ln.cancel({ notifications: pending.notifications.map(n => ({ id: n.id })) });
+    }
+    if (items.length === 0) return true;
+    // Jangan jadwalkan tanpa izin: schedule() versi 8.3+ akan memunculkan dialog izin sendiri di tempat yang tidak diharapkan.
+    if ((await ln.checkPermissions())?.display !== "granted") return false;
+    await ln.schedule({
+      notifications: items.map(i => ({
+        id: i.id,
+        title: i.title,
+        body: i.body,
+        schedule: { at: i.at, allowWhileIdle: true },
+        // Alarm tidak-exact: tidak butuh izin SCHEDULE_EXACT_ALARM (yang membuka layar pengaturan dan dibatasi Play Store).
+        isExactNotification: false,
+        smallIcon: "ic_stat_famfin"
+      }))
+    });
+    return true;
+  } catch (err) {
+    console.error("Gagal menjadwalkan pengingat Android", err);
     return false;
   }
+}
+
+let reminderQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Mengganti SEMUA notifikasi terjadwal dengan `items` (daftar kosong = batalkan semuanya).
+ * Panggilan diserialkan supaya dua sinkronisasi beruntun tidak saling menyisip (cancel lalu schedule ganda).
+ * Mengembalikan `true` jika jadwal berhasil diterapkan; `false` jika bukan Android, plugin gagal, atau izin belum diberikan.
+ */
+export function replaceNativeReminders(items: NativeReminder[]): Promise<boolean> {
+  const run = reminderQueue.then(() => replaceNow(items), () => replaceNow(items));
+  reminderQueue = run.catch(() => undefined);
+  return run;
 }
 
 /**

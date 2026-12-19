@@ -99,7 +99,39 @@ function patchManifest() {
   } else {
     xml = xml.replace("<application", '<application android:allowBackup="false"');
   }
+  // Pengingat memakai alarm tidak-exact (jam 09.00 boleh bergeser beberapa menit). Plugin local-notifications menambahkan
+  // SCHEDULE_EXACT_ALARM lewat manifest-merger; dibuang karena membuka layar "Alarms & reminders" dan dibatasi kebijakan Play Store.
+  if (!xml.includes("SCHEDULE_EXACT_ALARM")) {
+    if (!xml.includes("xmlns:tools=")) {
+      xml = xml.replace("<manifest", '<manifest xmlns:tools="http://schemas.android.com/tools"');
+    }
+    xml = xml.replace(
+      "</manifest>",
+      '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />\n</manifest>'
+    );
+  }
   writeFileSync(manifestPath, xml, "utf8");
+}
+
+/** Ikon status bar notifikasi: Android hanya memakai kanal alpha, jadi harus siluet putih (bukan ikon launcher berwarna). */
+function writeNotificationIcon() {
+  const dir = p("android/app/src/main/res/drawable");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    resolve(dir, "ic_stat_famfin.xml"),
+    `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M256,88 L444,252 Q452,260 444,268 L420,268 V408 Q420,424 404,424 H108 Q92,424 92,408 V268 H68 Q60,260 68,252 Z" />
+</vector>
+`,
+    "utf8"
+  );
 }
 
 async function main() {
@@ -114,6 +146,7 @@ async function main() {
   await generateAssets();
   patchBuildGradle(versionCode, versionName);
   patchManifest();
+  writeNotificationIcon();
   run("npx", ["cap", "sync", "android"]);
 }
 

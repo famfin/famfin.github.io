@@ -6,13 +6,6 @@
   <title>Kebijakan Privasi — FamFin</title>
   <meta name="description" content="Kebijakan privasi FamFin: data keuangan kamu tersimpan di perangkat kamu sendiri." />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <!--
-    DRAF UNTUK PEMILIK: isi semua penanda "ISI-DULU" di bawah (nama pengelola, penyedia hosting, tanggal, email kontak),
-    lalu jalankan `npm run check:publish`. Isi halaman ini mengikuti perilaku aplikasi saat ini; kalau perilaku aplikasi
-    berubah (misalnya menambah analitik, login, atau sinkronisasi), halaman ini WAJIB diperbarui.
-    Ini bukan nasihat hukum: sesuaikan dengan peraturan yang berlaku bagi kamu dan pengguna kamu, dan pertimbangkan
-    ditinjau oleh pihak yang berkompeten sebelum dipublikasikan.
-  -->
   <style>
     :root{color-scheme:light dark}
     body{margin:0;font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1f2d2a;background:#fbf6f0}
@@ -31,13 +24,13 @@
   <main>
     <p><a href="./">← Kembali ke FamFin</a></p>
     <h1>Kebijakan Privasi</h1>
-    <p class="meta">Berlaku sejak: 11 Desember 2026 · Pengelola: Heri Setiawan
+    <p class="meta">Berlaku sejak: 19 Desember 2026 · Pengelola: Heri Setiawan
     </p>
 
     <div class="box">
       <h2>Ringkasan</h2>
       <ul>
-        <li>Data keuangan yang kamu catat di FamFin <strong>disimpan di perangkat kamu sendiri</strong>, di dalam browser.</li>
+        <li>Data keuangan yang kamu catat di FamFin <strong>disimpan di perangkat kamu sendiri</strong>, di dalam browser (atau di penyimpanan aplikasi pada versi Android).</li>
         <li>FamFin <strong>tidak mengirim data keuangan kamu ke server mana pun</strong>, tidak punya akun atau login, dan tidak memakai analitik, iklan, atau pelacak.</li>
         <li>Kamu yang memegang kendali: data bisa diekspor (backup) dan dihapus kapan saja.</li>
       </ul>
@@ -52,6 +45,17 @@
     </ul>
     <p>FamFin juga menyimpan beberapa preferensi kecil di penyimpanan lokal browser (localStorage): waktu backup terakhir, preferensi enkripsi backup, apakah izin penyimpanan permanen sudah pernah diminta, pengaturan tanggal mulai periode keuangan, hash+salt PIN dan ID kredensial biometrik perangkat (jika diaktifkan), serta preferensi tampilan dan pengingat (tema, sembunyikan saldo, rollover anggaran, auto-backup lokal, dan izin notifikasi lokal).</p>
     <p>Agar bisa dipakai offline, service worker menyimpan salinan file aplikasi (halaman, skrip, gaya, font, ikon) di cache browser. Cache ini tidak berisi data keuangan kamu.</p>
+
+    <h2>1a. Aplikasi Android (Google Play)</h2>
+    <p>Aplikasi Android FamFin adalah bungkus dari aplikasi web yang sama, dengan file aplikasi yang ikut terpasang di HP kamu. Semua yang dijelaskan di halaman ini tetap berlaku, dengan beberapa catatan khusus Android:</p>
+    <ul>
+      <li>Data disimpan di penyimpanan internal aplikasi di HP kamu. Data tidak ikut pencadangan otomatis Android; pemindahan ke HP lain dilakukan lewat fitur backup FamFin.</li>
+      <li>Izin yang dipakai: <strong>notifikasi</strong> (untuk pengingat opsional) dan izin sistem standar untuk memulihkan jadwal pengingat setelah HP dinyalakan ulang. FamFin tidak meminta akses lokasi, kontak, kamera, mikrofon, atau berkas lain.</li>
+      <li>Pengingat dijadwalkan di perangkat kamu (jam 09.00, sehari sebelum dan pada hari jatuh tempo). Isi notifikasi hanya nama tagihan atau nama pihak hutang/piutang, tanpa nominal. Penjadwalan ini tidak melibatkan server.</li>
+      <li>Karena file aplikasi sudah ada di HP, bagian 3 (hosting dan log akses) berlaku untuk versi web/PWA, bukan untuk aplikasi Android.</li>
+      <li>Tombol donasi QRIS tidak ditampilkan di aplikasi Android.</li>
+      <li>Menghapus (uninstall) aplikasi menghapus seluruh data FamFin di HP itu. Berkas backup yang sudah kamu simpan atau bagikan harus kamu hapus sendiri.</li>
+    </ul>
 
     <h2>2. Data yang tidak kami kumpulkan</h2>
     <ul>

@@ -1,8 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { DonateCard } from "./DonateCard";
 
 describe("DonateCard (QRIS)", () => {
+  it("gambar QRIS tidak dipaksa persegi (poster portrait harus tampil utuh dan cukup besar untuk discan)", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+    const rule = css.match(/\.donate-qr\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).not.toBe("");
+    expect(rule).not.toMatch(/aspect-ratio:\s*1\s*[;}]/);
+    expect(rule).toMatch(/object-fit:contain/);
+    expect(rule).toMatch(/width:min\(100%,\s*(3[4-9]\d|[4-9]\d\d)px\)/);
+  });
+  afterEach(() => { delete (window as unknown as { Capacitor?: unknown }).Capacitor; });
+  it("tidak tampil di aplikasi Android (Play Store), walau QRIS tersedia", () => {
+    (window as unknown as { Capacitor: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => "android" };
+    const { container } = render(<DonateCard enabled />);
+    expect(container.childElementCount).toBe(0);
+  });
   it("tidak menampilkan apa pun kalau QRIS belum disiapkan", () => {
     const { container } = render(<DonateCard enabled={false} />);
     expect(container.childElementCount).toBe(0);
