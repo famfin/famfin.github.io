@@ -69,10 +69,20 @@ export default defineConfig({
       }
     })
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("/node_modules/zod/")) return "zod";
+        }
+      }
+    }
+  },
   server: { host: "0.0.0.0" },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
-    css: false
+    css: false,
+    exclude: ["e2e/**", "node_modules/**", "dist/**", ".git/**"]
   }
 });

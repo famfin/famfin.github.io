@@ -37,6 +37,9 @@ jobs:
       - name: Check source code
         run: npm run check:code
 
+      - name: Lint source and tests
+        run: npm run lint
+
       - name: Run tests
         run: npm test
 
@@ -49,6 +52,12 @@ jobs:
 
       - name: Check publish readiness
         run: npm run check:publish
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser E2E
+        run: npm run test:e2e
 
       - name: Setup Pages
         uses: actions/configure-pages@v4

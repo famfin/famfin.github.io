@@ -190,8 +190,17 @@ Folder hasil build ada di `dist/`. Folder ini dapat di-deploy ke static hosting.
 ```bash
 npm test          # sekali jalan
 npm run test:watch
+npm run lint      # ESLint + pemeriksaan accessibility JSX
 ```
 Vitest + jsdom + fake-indexeddb. Mencakup logika saldo, aturan rekening, pengingat backup, validasi backup, migrasi database v1 sampai v6, anggaran, laporan, tagihan rutin, tabungan, branding/kesiapan publish (termasuk gerbang `check:publish`), aturan CSS khusus HP, dan alur UI (form rekening, arsip, edit, hapus/urungkan/sampah, banner backup, persist, PWA, anggaran, laporan, tagihan, tabungan, hutang, sinkronisasi antar-tab).
+
+Untuk uji browser sungguhan:
+```bash
+npx playwright install chromium
+npm run build
+npm run test:e2e
+```
+E2E Playwright saat ini memeriksa backup/download dan membuka aplikasi dari build produksi saat offline setelah service worker aktif. Jalankan `npm run test:e2e` hanya setelah `npm run build`, karena server preview membaca folder `dist/`.
 
 ## Checklist sebelum publish
 Jalankan `npm run check:publish` sebelum merilis. Skrip ini **gagal** selama ada yang belum siap (penanda `ISI-DULU` di kebijakan privasi, lisensi basi, ikon salah ukuran, isi `dist/` tidak lengkap) dan hanya memberi catatan untuk hal yang tidak bisa dicek otomatis.

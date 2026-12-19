@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -47,24 +47,23 @@ export const setAutoBackupEnabled = (on: boolean): void => writePref(AUTO_BACKUP
 
 /** Media query responsif (di jsdom tanpa matchMedia: default false agar menu desktop tetap tunggal). */
 export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() =>
+  const mql = useMemo(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia(query).matches
-      : false
-  );
+      ? window.matchMedia(query)
+      : null,
+  [query]);
 
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mql = window.matchMedia(query);
-    setMatches(mql.matches);
-    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches);
+  const subscribe = useCallback((onStoreChange: () => void) => {
+    if (!mql) return () => {};
+    const onChange = () => onStoreChange();
     if (typeof mql.addEventListener === "function") {
       mql.addEventListener("change", onChange);
       return () => mql.removeEventListener("change", onChange);
     }
     mql.addListener(onChange);
     return () => mql.removeListener(onChange);
-  }, [query]);
+  }, [mql]);
 
-  return matches;
+  const getSnapshot = useCallback(() => mql?.matches ?? false, [mql]);
+  return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }

@@ -44,6 +44,7 @@ jobs:
         run: |
           npm ci
           npm run check:code
+          npm run lint
           npm test
 
       - name: Build web app for Android

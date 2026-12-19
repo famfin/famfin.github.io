@@ -3,6 +3,9 @@ dist/
 android/
 assets/
 build-artifacts/
+test-results/
+playwright-report/
+blob-report/
 *.jks
 *.keystore
 .DS_Store

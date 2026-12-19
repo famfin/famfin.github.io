@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard, ArrowLeftRight, Wallet, Settings, Download, Plus, Menu, X, RefreshCw, AlertTriangle,
   PiggyBank, BarChart3, CalendarClock, Target, HandCoins, Tags, Eye, EyeOff
@@ -21,10 +21,7 @@ import {
   buildReminderDigest, getNotificationPermission, notifyDigestOnce, refreshNotificationPermission, requestReminderPermission,
   syncNativeReminders, type NotificationPermissionState
 } from "./reminders";
-import { TransactionsPage } from "./TransactionsPage";
 import { EMPTY_FILTER, type TxFilter } from "./transactionFilter";
-import { DashboardPage } from "./DashboardPage";
-import { AccountsPage } from "./AccountsPage";
 import { initNativeAndroid, isNativeAndroid } from "./nativeBridge";
 import { initWebBack } from "./webBack";
 import { ModalForm } from "./ModalForm";
@@ -35,13 +32,9 @@ import { TransactionModal } from "./TransactionModal";
 import { DebtPayModal } from "./DebtPayModal";
 import { BottomNav } from "./BottomNav";
 import { BackupPage } from "./BackupPage";
-import { BudgetPage } from "./BudgetPage";
-import { CategoryPage } from "./CategoryPage";
-import { CATEGORY_TYPES, CATEGORY_TYPE_LABEL, MAX_CATEGORY_NAME, selectableCategories, categoryUsage } from "./categoryRules";
-import { ReportPage } from "./ReportPage";
 import { RecurringPage } from "./RecurringPage";
-import { SavingsPage } from "./SavingsPage";
 import { DebtPage } from "./DebtPage";
+import { CATEGORY_TYPES, CATEGORY_TYPE_LABEL, MAX_CATEGORY_NAME, selectableCategories, categoryUsage } from "./categoryRules";
 import { DIRECTIONS, DIRECTION_LABEL, MAX_NOTE, MAX_PERSON, debtProgress, debtTotals, paymentsByDebt, sortOpenDebts } from "./debtRules";
 import { NEW_ACCOUNT, freeAccounts } from "./savingsRules";
 import { upcomingBills, FREQUENCIES, FREQUENCY_LABEL } from "./recurringRules";
@@ -50,6 +43,14 @@ import { buildPeriodCsv, downloadCsv } from "./reportCsv";
 import { APP_NAME, SHORT_TAGLINE } from "./brand";
 import { summarizeBudget, budgetAlerts, shiftMonth, monthLabel } from "./budgetRules";
 import { PWA_OFFLINE_READY, PWA_NEED_REFRESH, type PwaRefreshDetail } from "./pwa-events";
+
+const TransactionsPage = lazy(() => import("./TransactionsPage").then(m => ({ default: m.TransactionsPage })));
+const DashboardPage = lazy(() => import("./DashboardPage").then(m => ({ default: m.DashboardPage })));
+const AccountsPage = lazy(() => import("./AccountsPage").then(m => ({ default: m.AccountsPage })));
+const BudgetPage = lazy(() => import("./BudgetPage").then(m => ({ default: m.BudgetPage })));
+const CategoryPage = lazy(() => import("./CategoryPage").then(m => ({ default: m.CategoryPage })));
+const ReportPage = lazy(() => import("./ReportPage").then(m => ({ default: m.ReportPage })));
+const SavingsPage = lazy(() => import("./SavingsPage").then(m => ({ default: m.SavingsPage })));
 import { useFinanceData } from "./hooks/useFinanceData";
 import { useTransactionActions } from "./hooks/useTransactionActions";
 import { usePlanActions, EMPTY_ACCOUNT_FORM } from "./hooks/usePlanActions";
@@ -116,11 +117,11 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
 
   const budgetSummary = useMemo(
     () => summarizeBudget(budgetMonth, budgetItems, categories, live, budgetRollover),
-    [budgetMonth, budgetItems, categories, live, periodStartDay, budgetRollover]
+    [budgetMonth, budgetItems, categories, live, budgetRollover]
   );
   const dashboardBudgetAlerts = useMemo(
     () => budgetAlerts(summarizeBudget(monthKey, budgetItems, categories, live, budgetRollover)),
-    [monthKey, budgetItems, categories, live, periodStartDay, budgetRollover]
+    [monthKey, budgetItems, categories, live, budgetRollover]
   );
   const budgetedNow = useMemo(() => new Set(budgetItems.filter(i => i.month === budgetMonth).map(i => i.categoryId)), [budgetItems, budgetMonth]);
   const addableCategories = useMemo(() => expenseCategories.filter(c => !budgetedNow.has(c.id)), [expenseCategories, budgetedNow]);
@@ -138,11 +139,11 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
       .filter(item => !item.progress.settled && item.progress.due && item.progress.due.state !== "later");
   }, [debts, debtPayments, todayKey]);
 
-  const reportTotals = useMemo(() => monthTotals(reportMonth, live), [reportMonth, live, periodStartDay]);
-  const reportTrend = useMemo(() => buildTrend(reportMonth, 6, live), [reportMonth, live, periodStartDay]);
-  const reportComparison = useMemo(() => compareCategories(reportMonth, categories, live), [reportMonth, categories, live, periodStartDay, todayKey]);
-  const reportIncomeBreakdown = useMemo(() => incomeBreakdown(reportMonth, categories, live), [reportMonth, categories, live, periodStartDay]);
-  const reportPace = useMemo(() => periodPace(reportMonth, reportTotals.income, reportTotals.expense), [reportMonth, reportTotals, periodStartDay, todayKey]);
+  const reportTotals = useMemo(() => monthTotals(reportMonth, live), [reportMonth, live]);
+  const reportTrend = useMemo(() => buildTrend(reportMonth, 6, live), [reportMonth, live]);
+  const reportComparison = useMemo(() => compareCategories(reportMonth, categories, live), [reportMonth, categories, live]);
+  const reportIncomeBreakdown = useMemo(() => incomeBreakdown(reportMonth, categories, live), [reportMonth, categories, live]);
+  const reportPace = useMemo(() => periodPace(reportMonth, reportTotals.income, reportTotals.expense), [reportMonth, reportTotals]);
 
   const { income, expense } = useMemo(
     () => getCachedMonthlyTotals(`${revision}:${periodStartDay}`, monthKey, () => {
@@ -168,11 +169,14 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     accounts, activeAccounts, categories, live, trash, rules, goals, balanceById, todayKey,
     refreshAndSyncAccount, flash, setConfirmState, askPersistenceOnce
   });
-  txActionsRef.current = txAct.syncDefaultAccount;
 
   useEffect(() => {
-    if (accounts.length > 0) txAct.syncDefaultAccount(activeAccounts);
-  }, [accounts]);
+    txActionsRef.current = txAct.syncDefaultAccount;
+  });
+
+  useEffect(() => {
+    if (accounts.length > 0) txActionsRef.current?.(activeAccounts);
+  }, [accounts.length, activeAccounts]);
 
   const planAct = usePlanActions({
     accounts, activeAccounts, categories, expenseCategories, budgetItems, budgetMonth,
@@ -189,7 +193,10 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     setPersist, refreshAndSyncAccount, flash, clearNotice: () => setNotice(null), setConfirmState
   });
 
-  const bStatus = backupStatus(backupAct.lastBackup, transactions.length > 0);
+  const bStatus = useMemo(
+    () => backupStatus(backupAct.lastBackup, transactions.length > 0),
+    [backupAct.lastBackup, transactions.length]
+  );
   const showBanner = !bannerDismissed && bStatus.level !== "ok";
 
   useEffect(() => {
@@ -244,7 +251,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
     if (!reminderEnabled) return;
     const digest = buildReminderDigest(rules, debts, debtPayments, bStatus, todayKey);
     notifyDigestOnce(digest, todayKey, reminderEnabled);
-  }, [loaded, reminderEnabled, rules, debts, debtPayments, bStatus.level, bStatus.days, todayKey]);
+  }, [loaded, reminderEnabled, rules, debts, debtPayments, bStatus, todayKey]);
 
   useEffect(() => {
     if (!autoBackupEnabled) return;
@@ -257,23 +264,25 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
 
   // Tombol Back Android: tutup lapisan teratas (dialog/form/menu), lalu kembali ke Dashboard, baru keluar.
   const backHandlerRef = useRef<() => boolean>(() => false);
-  backHandlerRef.current = () => {
-    if (confirmState) { setConfirmState(null); return true; }
-    if (txAct.billDelete) { txAct.setBillDelete(null); return true; }
-    if (backupAct.pendingRestore) { backupAct.setPendingRestore(null); return true; }
-    if (txAct.showForm) { txAct.closeForm(); return true; }
-    if (debtAct.payForm) { debtAct.setPayForm(null); return true; }
-    if (planAct.goalForm) { planAct.setGoalForm(null); return true; }
-    if (debtAct.debtForm) { debtAct.setDebtForm(null); return true; }
-    if (planAct.ruleForm) { planAct.setRuleForm(null); return true; }
-    if (planAct.budgetForm) { planAct.setBudgetForm(null); return true; }
-    if (planAct.categoryForm) { planAct.setCategoryForm(null); return true; }
-    if (planAct.accountForm) { planAct.setAccountForm(null); return true; }
-    if (mobileMenu) { setMobileMenu(false); return true; }
-    if (showTrash) { setShowTrash(false); return true; }
-    if (page !== "dashboard") { setPage("dashboard"); return true; }
-    return false;
-  };
+  useEffect(() => {
+    backHandlerRef.current = () => {
+      if (confirmState) { setConfirmState(null); return true; }
+      if (txAct.billDelete) { txAct.setBillDelete(null); return true; }
+      if (backupAct.pendingRestore) { backupAct.setPendingRestore(null); return true; }
+      if (txAct.showForm) { txAct.closeForm(); return true; }
+      if (debtAct.payForm) { debtAct.setPayForm(null); return true; }
+      if (planAct.goalForm) { planAct.setGoalForm(null); return true; }
+      if (debtAct.debtForm) { debtAct.setDebtForm(null); return true; }
+      if (planAct.ruleForm) { planAct.setRuleForm(null); return true; }
+      if (planAct.budgetForm) { planAct.setBudgetForm(null); return true; }
+      if (planAct.categoryForm) { planAct.setCategoryForm(null); return true; }
+      if (planAct.accountForm) { planAct.setAccountForm(null); return true; }
+      if (mobileMenu) { setMobileMenu(false); return true; }
+      if (showTrash) { setShowTrash(false); return true; }
+      if (page !== "dashboard") { setPage("dashboard"); return true; }
+      return false;
+    };
+  });
   useEffect(() => initNativeAndroid(() => backHandlerRef.current()), []);
   useEffect(() => initWebBack(() => backHandlerRef.current()), []);
 
@@ -410,6 +419,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
           </div>
         )}
 
+        <Suspense fallback={<div className="panel"><p className="muted">Memuat halaman...</p></div>}>
         {page === "dashboard" && (
           <DashboardPage
             totalBalance={totalBalance} income={income} expense={expense} hideBalances={hideBalances} periodWord={periodWord}
@@ -516,6 +526,7 @@ function AppContent({ page, setPage }: { page: Page; setPage: (p: Page) => void 
             flash={flash}
           />
         )}
+        </Suspense>
       </main>
 
       {isMobile && <BottomNav activePage={page} onSelect={p => { setPage(p); setMobileMenu(false); }} onOpenMenu={() => setMobileMenu(true)} />}
