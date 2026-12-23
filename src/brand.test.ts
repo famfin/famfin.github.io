@@ -14,7 +14,7 @@ const pkg = JSON.parse(read("package.json"));
 describe("branding FamFin", () => {
   it("nama dan tagline persis sesuai permintaan", () => {
     expect(APP_NAME).toBe("FamFin");
-    expect(TAGLINE).toBe("FamFin — catatan keuangan keluarga yang simpel, privat, dan gratis. Semua data tersimpan di perangkat kamu sendiri. Tanpa daftar akun, tanpa internet, tanpa server.");
+    expect(TAGLINE).toBe("FamFin — catatan keuangan keluarga yang simpel, privat, dan gratis. Semua data tersimpan di perangkat kamu sendiri. Tanpa daftar akun, bisa dipakai offline setelah pemuatan pertama.");
   });
   it("index.html: judul FamFin + deskripsi memakai tagline; tidak ada nama lama", () => {
     const html = read("index.html");

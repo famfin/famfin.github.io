@@ -269,7 +269,7 @@ describe("Tentang FamFin", () => {
     await user.click(screen.getByRole("button", { name: "Backup & Restore" }));
     const about = (await screen.findByText("Tentang FamFin")).closest(".about") as HTMLElement;
     expect(about.textContent).toContain("catatan keuangan keluarga yang simpel, privat, dan gratis");
-    expect(about.textContent).toContain("Tanpa daftar akun, tanpa internet, tanpa server.");
+    expect(about.textContent).toContain("Tanpa daftar akun, bisa dipakai offline setelah pemuatan pertama.");
     expect(about.textContent).toMatch(/Pertama kali dibuka butuh internet/); // klarifikasi jujur soal "tanpa internet"
     expect(about.textContent).toMatch(/Versi \d+\.\d+\.\d+/);
     const link = within(about).getByRole("link", { name: "Lisensi pihak ketiga" }) as HTMLAnchorElement;
